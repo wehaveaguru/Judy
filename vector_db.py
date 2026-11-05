@@ -3,7 +3,7 @@ import json
 from embeddings import model, embeddings
 
 # 1. Load parsed legal sections
-with open("processed/consumer_act.json", "r", encoding="utf-8") as f:
+with open("processed/it_act.json", "r", encoding="utf-8") as f:
     sections = json.load(f)
 
 # 2. Prepare ChromaDB data
@@ -44,7 +44,7 @@ collection.upsert(
 print("Successfully stored", collection.count(), "sections!")
 
 # 5. Embed the user's question using the SAME model
-question = "Who is considered a consumer under this Act?"
+question = "What are some offences under this act?"
 
 query_embedding = model.encode(
     question,

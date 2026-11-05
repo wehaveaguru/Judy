@@ -2,7 +2,7 @@ import json
 from sentence_transformers import SentenceTransformer
 
 # Load parsed sections
-with open("processed/consumer_act.json", "r",
+with open("processed/it_act.json", "r",
           encoding="utf-8") as f:
     sections = json.load(f)
 
