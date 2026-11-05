@@ -1,21 +1,65 @@
 import chromadb
 import json
-from embeddings import embeddings
-chroma_client = chromadb.Client()
-doc1=""
-with open("processed/consumer_act.json","r") as f:
-    doc1=json.load(f)
+from embeddings import model, embeddings
 
-collection = chroma_client.create_collection(name="indian_laws")
+# 1. Load parsed legal sections
+with open("processed/consumer_act.json", "r", encoding="utf-8") as f:
+    sections = json.load(f)
+
+# 2. Prepare ChromaDB data
+ids = [section["id"] for section in sections]
+
+documents = [
+    section["text"] for section in sections
+]
+
+metadatas = [
+    {
+        "act_name": section["act_name"],
+        "section_number": section["section_number"],
+        "section_title": section["section_title"],
+        "chapter_name": section["chapter_name"],
+        "jurisdiction": section["jurisdiction"]
+    }
+    for section in sections
+]
+
+# 3. Initialize persistent ChromaDB
+chroma_client = chromadb.PersistentClient(
+    path="./chroma_db"
+)
+
+collection = chroma_client.get_or_create_collection(
+    name="indian_laws"
+)
+
+# 4. Store sections and their embeddings
 collection.upsert(
-    ids=["id1"],
-    documents=[doc1],
-    embeddings=embeddings
+    ids=ids,
+    documents=documents,
+    metadatas=metadatas,
+    embeddings=embeddings.tolist()
 )
 
+print("Successfully stored", collection.count(), "sections!")
 
+# 5. Embed the user's question using the SAME model
+question = "Who is considered a consumer under this Act?"
+
+query_embedding = model.encode(
+    question,
+    normalize_embeddings=True
+).tolist()
+
+# 6. Retrieve relevant sections
 results = collection.query(
-    query_texts=["Who is considered a consumer under this Act?"], # Chroma will embed this for you
-    n_results=2 # how many results to return
+    query_embeddings=[query_embedding],
+    n_results=5
 )
-print(results)
+
+# 7. Display results
+for i in range(len(results["ids"][0])):
+    print("\nSection:", results["metadatas"][0][i]["section_number"])
+    print("Title:", results["metadatas"][0][i]["section_title"])
+    print("Content:", results["documents"][0][i])
+    print("Distance:", results["distances"][0][i])

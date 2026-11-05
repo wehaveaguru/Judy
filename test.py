@@ -31,14 +31,14 @@ import pymupdf
 
 # ---- Act-level metadata: fill these in by hand and verify against India Code ----
 ACT = {
-    "act_name": "The Consumer Protection Act, 2019",
-    "act_short_code": "CPA2019",
-    "act_number": 35,
-    "act_year": 2019,
-    "jurisdiction": "central",
-    "administering_ministry": "Ministry of Consumer Affairs, Food and Public Distribution",
+    "act_name": "The Information Technology Act, 2000",
+    "act_short_code": "ITA2000",
+    "act_number": 21,
+    "act_year": 2000,
+    "jurisdiction": "India",
+    "administering_ministry": "Ministry of Electronics and Information Technology (MeitY)",
     "language": "en",
-    "source_url": "https://indiacode.gov.in/act/1b6c1754-47b1-411e-9607-1712a9caf368/sections",
+    "source_url":"https://indiacode.gov.in/pdf-viewer/d41fe391-b9c0-40b1-afdc-ad034c7ac62f/770a7d02-48f2-4274-bab9-10d0f48ee264"
 }
 
 
