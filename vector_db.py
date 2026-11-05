@@ -44,7 +44,7 @@ collection.upsert(
 print("Successfully stored", collection.count(), "sections!")
 
 # 5. Embed the user's question using the SAME model
-question = "What are some offences under this act?"
+question = "What are DUTIES, POWERS AND FUNCTIONS OF COMMISSION"
 
 query_embedding = model.encode(
     question,
