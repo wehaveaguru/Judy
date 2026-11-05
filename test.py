@@ -31,14 +31,14 @@ import pymupdf
 
 # ---- Act-level metadata: fill these in by hand and verify against India Code ----
 ACT = {
-    "act_name": "The Information Technology Act, 2000",
-    "act_short_code": "ITA2000",
-    "act_number": 21,
-    "act_year": 2000,
+    "act_name": "The Competition Act, 2002",
+    "act_short_code": "CAA2002",
+    "act_number": 12,
+    "act_year": 2002,
     "jurisdiction": "India",
-    "administering_ministry": "Ministry of Electronics and Information Technology (MeitY)",
+    "administering_ministry": "Competition of Commission",
     "language": "en",
-    "source_url":"https://indiacode.gov.in/pdf-viewer/d41fe391-b9c0-40b1-afdc-ad034c7ac62f/770a7d02-48f2-4274-bab9-10d0f48ee264"
+    "source_url":"https://indiacode.gov.in/pdf-viewer/679c33d2-a217-4e57-8e28-51dd4208371f/58dc3b5b-ae12-47f3-bb7f-df4329a332cf"
 }
 
 

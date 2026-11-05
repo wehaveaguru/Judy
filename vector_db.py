@@ -3,7 +3,7 @@ import json
 from embeddings import model, embeddings
 
 # 1. Load parsed legal sections
-with open("processed/it_act.json", "r", encoding="utf-8") as f:
+with open("processed/competition_act.json", "r", encoding="utf-8") as f:
     sections = json.load(f)
 
 # 2. Prepare ChromaDB data
