@@ -1,0 +1,220 @@
+[
+  {
+    "case_id": "competition_001",
+    "question": "What types of agreements are prohibited under Section 3 of the Competition Act, 2002?",
+    "relevant_chunk_ids": [
+      "COMP2002_S003"
+    ]
+  },
+  {
+    "case_id": "competition_002",
+    "question": "What constitutes abuse of a dominant position under the Competition Act?",
+    "relevant_chunk_ids": [
+      "COMP2002_S004"
+    ]
+  },
+  {
+    "case_id": "competition_003",
+    "question": "How does the Competition Act define a combination, and which transactions may qualify?",
+    "relevant_chunk_ids": [
+      "COMP2002_S005"
+    ]
+  },
+  {
+    "case_id": "competition_004",
+    "question": "When is a combination prohibited under the Competition Act?",
+    "relevant_chunk_ids": [
+      "COMP2002_S006"
+    ]
+  },
+  {
+    "case_id": "competition_005",
+    "question": "What is the composition of the Competition Commission of India?",
+    "relevant_chunk_ids": [
+      "COMP2002_S008"
+    ]
+  },
+  {
+    "case_id": "competition_006",
+    "question": "How can the Competition Commission initiate an inquiry into anti-competitive agreements or abuse of dominant position?",
+    "relevant_chunk_ids": [
+      "COMP2002_S019"
+    ]
+  },
+  {
+    "case_id": "competition_007",
+    "question": "What orders can the Competition Commission pass after finding a contravention of Section 3 or Section 4?",
+    "relevant_chunk_ids": [
+      "COMP2002_S027"
+    ]
+  },
+  {
+    "case_id": "competition_008",
+    "question": "Can the Competition Commission investigate conduct outside India that affects competition in India?",
+    "relevant_chunk_ids": [
+      "COMP2002_S032"
+    ]
+  },
+  {
+    "case_id": "competition_009",
+    "question": "What is the procedure for appealing an order of the Competition Commission to the Appellate Tribunal?",
+    "relevant_chunk_ids": [
+      "COMP2002_S053A",
+      "COMP2002_S053B"
+    ]
+  },
+  {
+    "case_id": "competition_010",
+    "question": "What is the difference between commitment and settlement under the Competition Act?",
+    "relevant_chunk_ids": [
+      "COMP2002_S048A",
+      "COMP2002_S048B"
+    ]
+  },
+  {
+    "case_id": "it_act_001",
+    "question": "What is the territorial extent and application of the Information Technology Act, 2000?",
+    "relevant_chunk_ids": [
+      "ITA2000_S001"
+    ]
+  },
+  {
+    "case_id": "it_act_002",
+    "question": "What is an intermediary under the Information Technology Act, 2000?",
+    "relevant_chunk_ids": [
+      "ITA2000_S002"
+    ]
+  },
+  {
+    "case_id": "it_act_003",
+    "question": "What electronic signature methods can be used to authenticate an electronic record?",
+    "relevant_chunk_ids": [
+      "ITA2000_S003A"
+    ]
+  },
+  {
+    "case_id": "it_act_004",
+    "question": "What unauthorised activities involving a computer resource can attract liability under Section 43?",
+    "relevant_chunk_ids": [
+      "ITA2000_S043"
+    ]
+  },
+  {
+    "case_id": "it_act_005",
+    "question": "When do acts covered by Section 43 become criminal offences under Section 66?",
+    "relevant_chunk_ids": [
+      "ITA2000_S043",
+      "ITA2000_S066"
+    ]
+  },
+  {
+    "case_id": "it_act_006",
+    "question": "What is identity theft under Section 66C of the Information Technology Act?",
+    "relevant_chunk_ids": [
+      "ITA2000_S066C"
+    ]
+  },
+  {
+    "case_id": "it_act_007",
+    "question": "What punishment is prescribed for cheating by personation using a computer resource?",
+    "relevant_chunk_ids": [
+      "ITA2000_S066D"
+    ]
+  },
+  {
+    "case_id": "it_act_008",
+    "question": "What is the offence of violating a person's privacy by capturing or transmitting images of their private area?",
+    "relevant_chunk_ids": [
+      "ITA2000_S066E"
+    ]
+  },
+  {
+    "case_id": "it_act_009",
+    "question": "Under what circumstances can the Central Government direct the blocking of public access to information online?",
+    "relevant_chunk_ids": [
+      "ITA2000_S069A"
+    ]
+  },
+  {
+    "case_id": "it_act_010",
+    "question": "Under what conditions is an intermediary exempt from liability for third-party information?",
+    "relevant_chunk_ids": [
+      "ITA2000_S079"
+    ]
+  },
+  {
+    "case_id": "consumer_001",
+    "question": "Who is considered a consumer under the Consumer Protection Act, 2019?",
+    "relevant_chunk_ids": [
+      "CPA2019_S002"
+    ]
+  },
+  {
+    "case_id": "consumer_002",
+    "question": "What is the Central Consumer Protection Authority, and what are its main functions?",
+    "relevant_chunk_ids": [
+      "CPA2019_S010",
+      "CPA2019_S018"
+    ]
+  },
+  {
+    "case_id": "consumer_003",
+    "question": "What powers does the Central Consumer Protection Authority have to recall goods, reimburse consumers, and discontinue unfair practices?",
+    "relevant_chunk_ids": [
+      "CPA2019_S020"
+    ]
+  },
+  {
+    "case_id": "consumer_004",
+    "question": "What action can the Central Consumer Protection Authority take against false or misleading advertisements?",
+    "relevant_chunk_ids": [
+      "CPA2019_S021"
+    ]
+  },
+  {
+    "case_id": "consumer_005",
+    "question": "Who can file a consumer complaint before the District Consumer Disputes Redressal Commission?",
+    "relevant_chunk_ids": [
+      "CPA2019_S035"
+    ]
+  },
+  {
+    "case_id": "consumer_006",
+    "question": "What reliefs can the District Commission grant when a consumer complaint is proved?",
+    "relevant_chunk_ids": [
+      "CPA2019_S039"
+    ]
+  },
+  {
+    "case_id": "consumer_007",
+    "question": "What is the limitation period for filing a consumer complaint, and can a delayed complaint be admitted?",
+    "relevant_chunk_ids": [
+      "CPA2019_S069"
+    ]
+  },
+  {
+    "case_id": "consumer_008",
+    "question": "Can a consumer appeal an order passed by the District Commission, and what conditions apply?",
+    "relevant_chunk_ids": [
+      "CPA2019_S041"
+    ]
+  },
+  {
+    "case_id": "consumer_009",
+    "question": "Who can be held liable in a product liability action for harm caused by a defective product?",
+    "relevant_chunk_ids": [
+      "CPA2019_S082",
+      "CPA2019_S083",
+      "CPA2019_S084",
+      "CPA2019_S085",
+      "CPA2019_S086"
+    ]
+  },
+  {
+    "case_id": "consumer_010",
+    "question": "What is the liability of a product manufacturer when a product has a manufacturing defect or defective design?",
+    "relevant_chunk_ids": [
+      "CPA2019_S084"
+    ]
+  }
+]

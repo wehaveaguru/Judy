@@ -1,5 +1,5 @@
 from pathlib import Path
-
+PROJECT_DIR=Path(__file__).resolve().parent
 DATA_DIR = Path("data")
 INDEX_DIR = DATA_DIR / "indexes"          # BM25 files live here, one folder per case
 CHROMA_DIR = DATA_DIR / "chroma"
