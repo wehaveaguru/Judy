@@ -179,18 +179,18 @@ SECTIONS
    53F. [Omitted.]
    53G. [Omitted.]
    53H. [Omitted.]
-    53-I. [Omitted.]
-    53J. [Omitted.]
+   53-I. [Omitted.]
+   53J. [Omitted.]
    53K. [Omitted.]
-    53L. [Omitted.]
+   53L. [Omitted.]
    53M. [Omitted.]
    53N. Awarding compensation.
-    53-O. Procedure and powers of Appellate Tribunal.
-    53P. Execution of orders of Appellate Tribunal.
+   53-O. Procedure and powers of Appellate Tribunal.
+   53P. Execution of orders of Appellate Tribunal.
    53Q. Contravention of orders of Appellate Tribunal.
    53R. [Omitted.]
-    53-S. Right to legal representation.
-    53T. Appeal to Supreme Court.
+   53-S. Right to legal representation.
+   53T. Appeal to Supreme Court.
    53U. Power to Punish for contempt.
                             CHAPTER IX
 

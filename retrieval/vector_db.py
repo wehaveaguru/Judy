@@ -2,6 +2,22 @@ import chromadb
 import json
 from embeddings import model, embeddings
 
+def question(qn:str):
+    query_embedding = model.encode(
+    qn,
+    normalize_embeddings=True
+).tolist()
+
+
+    results = collection.query(
+        query_embeddings=[query_embedding],
+        n_results=5
+    )
+    return results
+
+def llm():
+    ...
+
 # 1. Load parsed legal sections
 with open("processed/competition_act.json", "r", encoding="utf-8") as f:
     sections = json.load(f)
