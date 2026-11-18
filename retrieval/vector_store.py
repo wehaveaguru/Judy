@@ -15,17 +15,7 @@ def _embedder():
     return _model
 
 
-def add_chunks(case_id: str, chunks: list[dict]) -> None:
-    """Skip this if your embeddings are already stored; just make sure each
-    stored item has id = your chunk ID and metadata {"case_id": ...}."""
-    texts = [c["text"] for c in chunks]
-    _collection.add(
-        ids=[c["id"] for c in chunks],
-        documents=texts,
-        embeddings=_embedder().encode(texts, normalize_embeddings=True).tolist(),
-        metadatas=[{"case_id": case_id, "page": c.get("page", 0), "doc": c.get("doc", "")}
-                   for c in chunks],
-    )
+
 
 
 def dense_search(query: str, case_id: str, k: int = 20) -> list[str]:
