@@ -2,21 +2,8 @@ import chromadb
 import json
 from embeddings import model, embeddings
 
-def question(qn:str):
-    query_embedding = model.encode(
-    qn,
-    normalize_embeddings=True
-).tolist()
 
 
-    results = collection.query(
-        query_embeddings=[query_embedding],
-        n_results=5
-    )
-    return results
-
-def llm():
-    ...
 
 def embed_question(query:str,collection):
     question = query
@@ -33,11 +20,11 @@ def embed_question(query:str,collection):
     )
 
     # 7. Display results
-    for i in range(len(results["ids"][0])):
-        print("\nSection:", results["metadatas"][0][i]["section_number"])
-        print("Title:", results["metadatas"][0][i]["section_title"])
-        print("Content:", results["documents"][0][i])
-        print("Distance:", results["distances"][0][i])
+    # for i in range(len(results["ids"][0])):
+    #     print("\nSection:", results["metadatas"][0][i]["section_number"])
+    #     print("Title:", results["metadatas"][0][i]["section_title"])
+    #     print("Content:", results["documents"][0][i])
+    #     print("Distance:", results["distances"][0][i])
 
 # # 1. Load parsed legal sections
 # with open("processed/competition_act.json", "r", encoding="utf-8") as f:
