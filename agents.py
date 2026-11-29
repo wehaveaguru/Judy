@@ -7,6 +7,19 @@ from retrieval.hybrid import hybrid_search
 import json
 from pathlib import Path
 from groq import Groq
+import time
+from retrieval.vector_store import dense_search
+from retrieval.bm25_index import bm25_search
+from retrieval.hybrid import hybrid_search
+
+from verifier import verify
+
+def timed(label, fn, *args, **kwargs):
+    t = time.perf_counter()
+    out = fn(*args, **kwargs)
+    print(f"{label}: {time.perf_counter() - t:.1f}s")
+    return out
+
 
 load_dotenv()
 
@@ -20,7 +33,7 @@ SYSTEM = """You are a legal research assistant for lawyers.
 Answer ONLY from the sections provided. Never use outside knowledge.
 Cite the section ID in square brackets after each statement, e.g. [ITA2000_S066C].
 Quote numbers, periods and penalties exactly as the sections state them.
-If the sections do not contain the answer, say "Not found in the provided sections" and explain what is missing."""
+If the sections do not contain the answer, say "Not found in the provided sections" and explain what is missing. If there are any problems given about the generated text, try to rectify that too"""
 
 
 # built once, when the module loads
@@ -35,7 +48,7 @@ for path in Path("processed").glob("*.json"):
 
 
 
-
+@tool
 def get_ans(query: str) -> str:
     """Retrieves relevant sections and produces a cited answer from them."""
     ids = hybrid_search(query, "statutes", k=5)
@@ -48,10 +61,24 @@ def get_ans(query: str) -> str:
 
     )
     input=[query,ids]
+    problems=""
     response = model.invoke([
-        ("system", SYSTEM),
-        ("human", f"Question: {query}\n\nSections:\n{context}"),
-    ])
+                ("system", SYSTEM),
+                ("human", f"Question: {query}\n\nSections:\n{context}"),
+            ])
+
+    for i in range(5):
+        stats=verify(context,response,model)
+        if (stats[0]==True):
+            break
+        else:
+            problems=stats[1]
+            response = model.invoke([
+                ("system", SYSTEM),
+                ("human", f"Question: {query}\n\nSections:\n{context}\n Problems: {problems}"),
+            ])
+        
+
     if not context:
         return "Not found: no matching sections were retrieved."
     return response.content
@@ -67,6 +94,9 @@ qn="What is IT ACT?"
 result = agent.invoke(
     {"messages": [ {"role":"user","content": qn}]}
 )
+
 print(result["messages"][-1].content_blocks[1]["text"])
+
+
 
 
