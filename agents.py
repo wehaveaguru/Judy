@@ -1,102 +1,118 @@
-from langchain.agents import create_agent
-from langchain.tools import tool
-from dotenv import load_dotenv
-import langchain_openrouter
-from langchain_groq import ChatGroq
-from retrieval.hybrid import hybrid_search
-import json
-from pathlib import Path
-from groq import Groq
-import time
-from retrieval.vector_store import dense_search
-from retrieval.bm25_index import bm25_search
-from retrieval.hybrid import hybrid_search
+"""Answers legal questions from the indexed Acts.
 
+  python agents.py "What is the punishment for identity theft?"
+"""
+import logging
+import sys
+from functools import lru_cache
+
+from dotenv import load_dotenv
+from langchain.tools import tool
+from langchain_groq import ChatGroq
+
+from config import PROJECT_DIR, STATUTES
+from retrieval.hybrid import hybrid_search, search_chunks
+from retrieval.statutes import chunk_section, heading, load_sections
 from verifier import verify
 
-def timed(label, fn, *args, **kwargs):
-    t = time.perf_counter()
-    out = fn(*args, **kwargs)
-    print(f"{label}: {time.perf_counter() - t:.1f}s")
-    return out
+log = logging.getLogger(__name__)
 
+TOP_SECTIONS = 5
+MAX_DRAFTS = 3
+SECTION_CHARS = 5000     # longer sections are shortened to their relevant parts
+NOT_FOUND = "Not found in the provided sections"
 
-load_dotenv()
-
-
-
-
-load_dotenv()
-model = ChatGroq(model="openai/gpt-oss-120b", temperature=0.0)
-
-SYSTEM = """You are a legal research assistant for lawyers.
+SYSTEM = f"""You are a legal research assistant for lawyers.
 Answer ONLY from the sections provided. Never use outside knowledge.
 Cite the section ID in square brackets after each statement, e.g. [ITA2000_S066C].
 Quote numbers, periods and penalties exactly as the sections state them.
-If the sections do not contain the answer, say "Not found in the provided sections" and explain what is missing. If there are any problems given about the generated text, try to rectify that too"""
+Markers such as "3[" or "2***" are amendment references, not part of the law's numbers.
+If a section is marked OMITTED, say that it is no longer in force.
+"[...]" means part of a section was left out: never guess what it says.
+If the sections do not contain the answer, reply exactly: {NOT_FOUND}"""
 
 
-# built once, when the module loads
-sections = {}
-for path in Path("processed").glob("*.json"):
-    for r in json.load(open(path, encoding="utf-8")):
-        sections[r["id"]] = {
-            "act_name": r["act_name"],
-            "section_number": r["section_number"],
-            "text": r["text"],
-        }
+@lru_cache(maxsize=1)
+def get_model() -> ChatGroq:
+    load_dotenv(PROJECT_DIR / ".env")
+    return ChatGroq(model="openai/gpt-oss-120b", temperature=0.0)
 
 
+def section_text(record: dict, matched: list[str]) -> str:
+    """The whole section, or for a long one its opening plus the matching parts.
 
-@tool
+    `matched` holds chunk IDs, best first. Gaps are shown as [...], so nothing
+    is cut without saying so.
+    """
+    if len(record["text"]) <= SECTION_CHARS:
+        return record["text"]
+    parts = chunk_section(record)
+    position = {c["id"]: i for i, c in enumerate(parts)}
+    hits = [position[c] for c in matched if c in position]
+    # Opening first, then each match followed by its neighbours
+    wanted = [0] + [j for i in hits for j in (i, i + 1, i - 1) if 0 <= j < len(parts)]
+    keep, used = set(), 0
+    for i in dict.fromkeys(wanted):
+        if used + len(parts[i]["raw"]) <= SECTION_CHARS:
+            keep.add(i)
+            used += len(parts[i]["raw"])
+    out, last = [], -1
+    for i in sorted(keep):
+        if i != last + 1:
+            out.append("[...]")
+        out.append(parts[i]["raw"])
+        last = i
+    if last != len(parts) - 1:
+        out.append("[...]")
+    return "\n".join(out)
+
+
+def build_context(query: str, ids: list[str]) -> str:
+    sections, matched, blocks = load_sections(), search_chunks(query, STATUTES), []
+    for i in ids:
+        r = sections[i]
+        status = " (OMITTED: no longer in force)" if r["status"] == "omitted" else ""
+        block = f"[{i}] {heading(r)}{status}\n{section_text(r, matched)}"
+        if r["amendment_notes"]:
+            block += "\nAmendment notes:\n" + "\n".join(r["amendment_notes"])
+        blocks.append(block)
+    return "\n\n".join(blocks)
+
+
+def answer_question(query: str, model=None) -> str:
+    """Find sections, draft a cited answer, and return it only if it passes checks."""
+    ids = hybrid_search(query, STATUTES, k=TOP_SECTIONS)
+    log.info("retrieved: %s", ids)
+    if not ids:
+        return f"{NOT_FOUND}: no matching sections were retrieved."
+    context = build_context(query, ids)
+    model = model or get_model()
+
+    messages = [("system", SYSTEM), ("human", f"Question: {query}\n\nSections:\n{context}")]
+    for attempt in range(1, MAX_DRAFTS + 1):
+        draft = model.invoke(messages).text.strip()
+        if draft.startswith(NOT_FOUND):
+            return f"{NOT_FOUND}. Sections checked: {', '.join(ids)}."
+        result = verify(context, draft, model, ids)
+        if result.ok:
+            return draft
+        log.info("draft %d rejected: %s", attempt, result.problems)
+        messages = messages[:2] + [
+            ("ai", draft),
+            ("human", "A checker found these problems:\n- " + "\n- ".join(result.problems)
+             + "\nRewrite the answer so that every statement is supported and cited. "
+               "Remove anything the sections do not say.")]
+    return ("I couldn't write an answer that passed verification, so I'm not showing one. "
+            f"These sections may help: {', '.join(ids)}.")
+
+
+@tool(return_direct=True)
 def get_ans(query: str) -> str:
-    """Retrieves relevant sections and produces a cited answer from them."""
-    ids = hybrid_search(query, "statutes", k=5)
-    print("retrieved:", ids)                         # keep this while debugging
-
-    context = "\n\n".join(
-        f'[{i}] {sections[i]["act_name"]}, Section {sections[i]["section_number"]}\n'
-        f'{sections[i]["text"][:6000]}'
-        for i in ids if i in sections
-
-    )
-    input=[query,ids]
-    problems=""
-    response = model.invoke([
-                ("system", SYSTEM),
-                ("human", f"Question: {query}\n\nSections:\n{context}"),
-            ])
-
-    for i in range(5):
-        stats=verify(context,response,model)
-        if (stats[0]==True):
-            break
-        else:
-            problems=stats[1]
-            response = model.invoke([
-                ("system", SYSTEM),
-                ("human", f"Question: {query}\n\nSections:\n{context}\n Problems: {problems}"),
-            ])
-        
-
-    if not context:
-        return "Not found: no matching sections were retrieved."
-    return response.content
-    
+    """Finds relevant sections of the Acts and returns a verified, cited answer."""
+    return answer_question(query)
 
 
-agent = create_agent(
-    model="openrouter:openrouter/free",
-    tools=[get_ans],
-    system_prompt="You are a helpful assistant"
-)
-qn="What is IT ACT?"
-result = agent.invoke(
-    {"messages": [ {"role":"user","content": qn}]}
-)
-
-print(result["messages"][-1].content_blocks[1]["text"])
-
-
-
-
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.WARNING, format="%(message)s")
+    log.setLevel(logging.INFO)
+    print(answer_question(" ".join(sys.argv[1:]) or "What is the punishment for identity theft?"))

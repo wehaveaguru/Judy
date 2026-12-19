@@ -7,9 +7,13 @@ from config import INDEX_DIR
 _cache = {}   # case_id -> (bm25, chunk_ids)
 
 
+# Words that appear in almost every question or section and only blur the ranking
+STOPWORDS = set("""a an and any are as at be by can do does for from has have how in is it may
+of on or shall such that the their this to under was what when where which who with""".split())
+
+
 def tokenize(text: str) -> list[str]:
-    
-    return re.findall(r"\w+", text.lower())
+    return [w for w in re.findall(r"\w+", text.lower()) if w not in STOPWORDS]
 
 
 def _path(case_id: str):
