@@ -1,398 +1,291 @@
+"""Turn the raw text of each Act into one record per section.
 
-import re
+How it works
+  1. Read the Act's own "Arrangement of Sections" to learn which sections exist.
+  2. Pull the page footnotes ("4. Subs. by s. 3, ibid. ...") out of the body, so
+     they can't be mistaken for section headings.
+  3. Walk the body in order, finding each section after the previous one.
+  4. Attach each footnote to the section that refers to it.
+
+Usage (from the project folder)
+  python -m ingestion.parser            # rewrite processed/*.json
+  python -m ingestion.parser --check    # report only, write nothing
+"""
+import argparse
 import json
+import re
+import sys
+from difflib import SequenceMatcher
 from pathlib import Path
 
-
-# --------------------------------------------------
-# 1. File paths and Act information
-# --------------------------------------------------
-
 PROJECT_DIR = Path(__file__).resolve().parent.parent
+RAW_DIR = PROJECT_DIR / "raw"
+OUT_DIR = PROJECT_DIR / "processed"
 
-INPUT_FILE = PROJECT_DIR / "raw" / "competition_act.txt"
-OUTPUT_FILE = PROJECT_DIR / "processed" / "competition_act.json"
+ACTS = [
+    {"prefix": "COMP2002", "name": "Competition Act, 2002",
+     "raw": "competition_act.txt", "out": "competition_act.json"},
+    {"prefix": "CPA2019", "name": "Consumer Protection Act, 2019",
+     "raw": "cleaned.txt", "out": "consumer_act.json"},
+    {"prefix": "ITA2000", "name": "Information Technology Act, 2000",
+     "raw": "it_act.txt", "out": "it_act.json"},
+]
 
-ACT_NAME = "Competition Act, 2002"
-ACT_PREFIX = "COMP2002"
+ENACTED = "BE it enacted by Parliament"
+NUMBER = r"\d{1,3}(?:-?[A-Z]{1,2})?"
+ORDINALS = {"FIRST": 1, "SECOND": 2, "THIRD": 3, "FOURTH": 4, "FIFTH": 5}
+
+CHAPTER_RE = re.compile(r"^\s*(?:\d\[)?CHAPTER\s*([IVXLC]+[A-Z]?|\d+)\s*$")
+SCHEDULE_RE = re.compile(
+    r"^\s*(?:\d?\[)?THE (FIRST|SECOND|THIRD|FOURTH|FIFTH) SCHEDULE\b", re.M)
+
+# A page footnote: "3. Ins. by ...", "1. 20th July, 2020.-...", "*. Vide ..."
+FOOTNOTE_RE = re.compile(
+    r"""^\s{0,9}(?P<mark>\*|\d{1,2})\.?\s+
+        (?P<text>(?:
+            Ins\.|Subs?\.|Words\ omitted|Added\b|Omitted\b|Vide\b|New\ Delhi,\ vide
+          | \d{1,2}(?:st|nd|rd|th)\ \w+,\ \d{4} | \d{1,2}-\d{1,2}-\d{4}
+          | Cls?\.\ \( | Clauses?\ \( | Sub-sections?\ \( | Certain\ words
+          | Serial\ number | Section\ \d+[A-Z]*\ (?:shall|has)\ be(?:en)? | The\ .*\bomitted\b
+        ).*)$""",
+    re.X | re.I)
+DATED_RE = re.compile(r"\d{1,2}(?:st|nd|rd|th) |\d{1,2}-\d|Vide|New Delhi", re.I)
 
 
-# --------------------------------------------------
-# 2. Regex patterns
-# --------------------------------------------------
-
-chapter_pattern = re.compile(
-    r"^\s*CHAPTER\s+([IVXLCDM]+)\s*$",
-    re.IGNORECASE
-)
-
-section_pattern = re.compile(
-    r"^\s*(?:\d+\[)?(\d{1,3}[A-Z]*)\.\s*(.*?)\s*$",
-    re.IGNORECASE
-)
+def clean_space(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip()
 
 
-# --------------------------------------------------
-# 3. Helper functions
-# --------------------------------------------------
-
-def normalize(text):
-    text = re.sub(r"[^a-z0-9]+", " ", text.lower())
-    return text.split()
+def plain(text: str) -> str:
+    """Lower-case words only, without amendment markers such as '3['."""
+    text = re.sub(r"\d{1,2}\[", " ", text)
+    return " ".join(re.findall(r"[a-z0-9]+", text.lower()))
 
 
-def extract_expected_sections(lines, start_index):
+# ------------------------------------------------------------ contents list
+def read_contents(front: str) -> list[dict]:
+    """Return every section listed in the Arrangement of Sections, in order."""
+    front = front.split("ARRANGEMENT OF SECTIONS", 1)[1]
+    # Two headings sometimes share a line ("6. Regulation ...   6A. Open offers")
+    front = re.sub(rf"[ \t]{{3,}}(?={NUMBER}\.\s)", "\n", front)
+    entries, open_entry = [], False
+    for line in front.splitlines():
+        m = re.match(rf"^\s*({NUMBER})\.\s+(.+?)\s*$", line)
+        if m:
+            entries.append({"number": m.group(1).replace("-", ""), "title": m.group(2)})
+            open_entry = True
+        elif not line.strip():
+            open_entry = False
+        elif open_entry and line != line.upper():   # capitals = a chapter name
+            entries[-1]["title"] += " " + line.strip()
+    for e in entries:
+        e["omitted"] = bool(re.match(r"\[\s*Omitted", e["title"], re.I))
+        e["title"] = clean_space(e["title"]).rstrip(".")
+    return entries
 
-    expected = {}
 
-    for line in lines[:start_index]:
+# ---------------------------------------------------------------- footnotes
+def split_footnotes(body: str) -> tuple[str, list[dict]]:
+    """Remove page footnotes. Each note records the stretch of text it covers."""
+    kept, notes, pos, page_start = [], [], 0, 0
+    lines, i, in_block = body.splitlines(), 0, False
+    block: list[dict] = []
 
-        match = section_pattern.match(line)
+    def close_block():
+        nonlocal block, page_start
+        for n in block:
+            n["span"] = (page_start, pos)
+        notes.extend(block)
+        page_start, block = pos, []
 
-        if not match:
+    while i < len(lines):
+        m = FOOTNOTE_RE.match(lines[i])
+        if m:
+            text = m.group("text").strip()
+            dated = bool(DATED_RE.match(text))
+            i += 1
+            while i < len(lines) and lines[i].strip() and not FOOTNOTE_RE.match(lines[i]):
+                # Commencement notes run until a blank line; amendment notes end
+                # with a full stop or a closing bracket.
+                if not dated and re.search(r"[.)]\s*$", text) and not text.endswith(" s."):
+                    break
+                text += " " + lines[i].strip()
+                i += 1
+            block.append({"mark": m.group("mark"), "text": clean_space(text)})
+            in_block = True
             continue
+        if in_block and lines[i].strip():
+            close_block()
+            in_block = False
+        kept.append(lines[i])
+        pos += len(lines[i]) + 1
+        i += 1
+    if block:
+        close_block()
+    return "\n".join(kept), notes
 
-        number = match.group(1).upper()
-        title = match.group(2).strip()
 
-        if re.search(r"\[\s*Omitted", line, re.IGNORECASE):
+def uses_mark(text: str, mark: str) -> bool:
+    if mark == "*":
+        return bool(re.search(r"[A-Za-z]\*", text))
+    # "2[words", "2***", "date1 ", and the glued form "266A." (note 2, section 66A)
+    return bool(re.search(
+        rf"(?<![\d.(]){mark}(?:\[|\*)|^\s*{mark}\d{{2}}-?[A-Z]\.|[A-Za-z,;)\]]{mark}(?![\d\w(])", text))
+
+
+# ----------------------------------------------------------------- sections
+def find_sections(body: str, entries: list[dict]) -> tuple[list, list[str]]:
+    """Locate each listed section after the previous one."""
+    found, problems, cursor = [], [], 0
+    for e in entries:
+        number = re.sub(r"(\d+)([A-Z]*)", r"\1-?\2", e["number"]) if e["number"][-1].isalpha() \
+            else e["number"]
+        pattern = re.compile(rf"(?:^[ \t]*|[ \t]{{3,}})((?:\d\[\s*)*(?:\d(?=\d{{2}}-?[A-Z]\.))?{number}\.)", re.M)
+        candidates = list(pattern.finditer(body, cursor))
+        best = None
+        for c in candidates:
+            after = body[c.end():c.end() + 400]
+            if e["omitted"]:
+                if re.search(r"Omitted", after[:300]):
+                    best = c
+                    break
+                continue
+            want = plain(e["title"])
+            heading = plain(re.split(r"[—–]", after, maxsplit=1)[0])
+            scores = [SequenceMatcher(None, want, got, autojunk=False).ratio()
+                      for got in (heading, plain(after)[:len(want)])]
+            if max(scores) >= 0.75:
+                best = c
+                break
+        if best is None and candidates and not e["omitted"]:
+            best = candidates[0]
+            problems.append(f"{e['number']}: heading differs from contents list "
+                            f"({clean_space(body[best.end():best.end() + 70])!r})")
+        if best is None:
+            problems.append(f"{e['number']}: NOT FOUND")
             continue
-
-        expected[number] = title
-
-    return expected
-
-
-def is_real_section_heading(number, heading, expected):
-
-    return (
-        number in expected
-        and bool(heading.strip())
-    )
+        found.append((best.start(1), e))
+        cursor = best.end()
+    return found, problems
 
 
-def section_sort_key(number):
-
-    match = re.fullmatch(r"(\d+)([A-Z]*)", number)
-
-    return int(match.group(1)), match.group(2)
-
-
-def extract_title(heading):
-
-    title = re.split(
-        r"\s*[.–—-]\s*",
-        heading,
-        maxsplit=1
-    )[0]
-
-    return title.strip().rstrip(".")
-
-
-# --------------------------------------------------
-# 4. Main parsing function
-# --------------------------------------------------
-
-def parse_act():
-
-    raw_text = INPUT_FILE.read_text(
-        encoding="utf-8",
-        errors="replace"
-    )
-
-    all_lines = raw_text.splitlines()
-
-    # --------------------------------------------------
-    # A. Find the beginning of the Act body
-    # --------------------------------------------------
-
-    start_index = next(
-        (
-            i for i, line in enumerate(all_lines)
-            if "BE it enacted by Parliament" in line
-        ),
-        None
-    )
-
-    if start_index is None:
-        raise ValueError(
-            "Could not find 'BE it enacted by Parliament'."
-        )
-
-    # --------------------------------------------------
-    # B. Extract expected sections from Arrangement
-    # --------------------------------------------------
-
-    expected = extract_expected_sections(
-        all_lines,
-        start_index
-    )
-
-    print("Expected sections:", len(expected))
-
-    # --------------------------------------------------
-    # C. Extract actual Act body
-    # --------------------------------------------------
-
-    body_text = raw_text.split(
-        "BE it enacted by Parliament",
-        1
-    )[1]
-
-    body_text = body_text.split(
-        "STATEMENT OF OBJECTS AND REASONS",
-        1
-    )[0]
-
-    # --------------------------------------------------
-    # D. Separate headings embedded in other lines
-    # --------------------------------------------------
-
-    # Find section numbers from the Arrangement.
-    section_numbers = sorted(
-        expected.keys(),
-        key=len,
-        reverse=True
-    )
-
-    if section_numbers:
-
-        number_pattern = "|".join(
-            re.escape(number)
-            for number in section_numbers
-        )
-
-        # Some converted text files place section headings
-        # after the previous section's text on the same line.
-        embedded_heading_pattern = re.compile(
-            rf"[ \t]{{2,}}(?=(?:\d+\[)?(?:{number_pattern})\.)"
-        )
-
-        body_text = embedded_heading_pattern.sub(
-            "\n",
-            body_text
-        )
-
-    lines = body_text.splitlines()
-
-    # DEBUG: Inspect missing section headings
-
-    missing_sections = [
-        "53A", "53B", "53N", "53P",
-        "53Q", "53T", "53U"
-    ]
-
-    for i, line in enumerate(lines):
-
-        if re.search(
-            r"53\s*[-–—]?\s*[ABNPQTU]\s*[.]",
-            line,
-            re.IGNORECASE
-        ):
-            print(f"\nLine {i + 1}: {repr(line)}")
-
-            if i + 1 < len(lines):
-                print("Next:", repr(lines[i + 1]))
-
-    # --------------------------------------------------
-    # E. Initialize extraction variables
-    # --------------------------------------------------
-
-    records = []
-    seen_sections = set()
-
-    current_section = None
-    current_chapter = None
-    current_chapter_number = None
-
-    # --------------------------------------------------
-    # F. Save the current section
-    # --------------------------------------------------
-
-    def save_current_section():
-
-        nonlocal current_section
-
-        if current_section is None:
-            return
-
-        number = current_section["number"]
-
-        section_text = "\n".join(
-            current_section["lines"]
-        ).strip()
-
-        if not section_text:
-            current_section = None
-            return
-
-        number_match = re.fullmatch(
-            r"(\d+)([A-Z]*)",
-            number
-        )
-
-        section_id = (
-            f"{ACT_PREFIX}_S{int(number_match.group(1)):03d}"
-            f"{number_match.group(2)}"
-        )
-
-        records.append({
-            "id": section_id,
-            "act_name": ACT_NAME,
-            "section_number": number,
-            "section_title": current_section["title"],
-            "chapter_name": current_section["chapter_name"],
-            "jurisdiction": "India",
-            "source_file": INPUT_FILE.name,
-            "text": section_text
-        })
-
-        current_section = None
-
-    # --------------------------------------------------
-    # G. Process each line
-    # --------------------------------------------------
-
+def find_chapters(body: str) -> list[tuple[int, str]]:
+    chapters, pos = [], 0
+    lines = body.splitlines()
+    offsets = []
     for line in lines:
-
-        stripped = line.strip()
-
-        # Stop at the end of the Act body.
-        if stripped.upper().startswith(
-            "STATEMENT OF OBJECTS AND REASONS"
-        ):
-            break
-
-        # Detect chapter headings.
-        chapter_match = chapter_pattern.match(line)
-
-        if chapter_match:
-
-            save_current_section()
-
-            current_chapter_number = (
-                chapter_match.group(1).upper()
-            )
-
-            current_chapter = None
+        offsets.append(pos)
+        pos += len(line) + 1
+    for i, line in enumerate(lines):
+        if not CHAPTER_RE.match(line):
             continue
-
-        # Detect chapter names.
-        if current_chapter_number and current_chapter is None:
-
-            if stripped and stripped.upper() != "SECTIONS":
-                current_chapter = stripped
-
-            continue
-
-        # Detect section headings.
-        section_match = section_pattern.match(line)
-
-        if section_match:
-
-            number = section_match.group(1).upper()
-            heading = section_match.group(2)
-
-            # Ignore omitted sections.
-            if re.search(
-                r"\[\s*Omitted",
-                heading,
-                re.IGNORECASE
-            ):
-                save_current_section()
+        name = []
+        for nxt in lines[i + 1:i + 8]:
+            # A section can start on the same line as the chapter name
+            nxt = re.split(r"\s{3,}(?=(?:\d\[)?\d+[A-Z]*\. )", nxt)[0]
+            if not nxt.strip():
+                if name:
+                    break
                 continue
-
-            if (
-                number in expected
-                and number not in seen_sections
-                and is_real_section_heading(
-                    number,
-                    heading,
-                    expected
-                )
-            ):
-
-                save_current_section()
-
-                current_section = {
-                    "number": number,
-                    "title": extract_title(heading),
-                    "chapter_name": current_chapter,
-                    "lines": [line]
-                }
-
-                seen_sections.add(number)
-                continue
-
-        # Append content to the current section.
-        if current_section is not None:
-            current_section["lines"].append(line)
-
-    # Save the final section.
-    save_current_section()
-
-    # --------------------------------------------------
-    # H. Find missing sections
-    # --------------------------------------------------
-
-    missing = sorted(
-        set(expected) - seen_sections,
-        key=section_sort_key
-    )
-
-    return records, missing
+            # Ignore markers and stray lower case such as "2[ELECTRONIC ...]"
+            if sum(c.islower() for c in nxt) > 3 or re.match(r"^\s*(?:\d\[)?\d+[A-Z]*\.", nxt):
+                break
+            name.append(nxt.strip())
+        title = re.sub(r"\d\[|\]", "", clean_space(" ".join(name)))
+        chapters.append((offsets[i], title))
+    return chapters
 
 
-# --------------------------------------------------
-# 5. Main function
-# --------------------------------------------------
+def tidy(text: str) -> str:
+    """Drop centred sub-headings left dangling at the end, and extra blank lines."""
+    lines = text.rstrip().splitlines()
+    while len(lines) > 1 and (
+            not lines[-1].strip()
+            or re.fullmatch(r"\s*_+\s*", lines[-1])
+            or re.match(r"^\s{20,}[A-Z][^.;:]*$", lines[-1])):
+        lines.pop()
+    return re.sub(r"\n\s*\n(?:\s*\n)+", "\n\n", "\n".join(lines)).strip()
 
-def main():
 
-    records, missing = parse_act()
+def parse_act(act: dict) -> tuple[list[dict], list[str]]:
+    raw = (RAW_DIR / act["raw"]).read_text(encoding="utf-8")
+    front, body = raw.split(ENACTED, 1)
+    body = body.split("STATEMENT OF OBJECTS AND REASONS", 1)[0]
+    as_on = re.search(r"\[As on the ([^\]]+)\]", front)
 
-    OUTPUT_FILE.parent.mkdir(
-        parents=True,
-        exist_ok=True
-    )
+    entries = read_contents(front)
+    body, notes = split_footnotes(body)
+    chapters = find_chapters(body)
+    schedules = list(SCHEDULE_RE.finditer(body))
+    sections_end = schedules[0].start() if schedules else len(body)
+    found, problems = find_sections(body[:sections_end], entries)
 
-    with open(
-        OUTPUT_FILE,
-        "w",
-        encoding="utf-8"
-    ) as file:
+    pieces = []
+    for i, (start, e) in enumerate(found):
+        end = found[i + 1][0] if i + 1 < len(found) else sections_end
+        end = min([end] + [c for c, _ in chapters if start < c < end])
+        chapter = [name for c, name in chapters if c < start]
+        digits, letters = re.fullmatch(r"(\d+)([A-Z]*)", e["number"]).groups()
+        title = e["title"]
+        if e["omitted"]:
+            m = re.search(r"\.\s*\[(.+?)\.?\]", clean_space(body[start:end]))
+            title = m.group(1) if m else "Omitted"
+        pieces.append((start, end, {
+            "id": f"{act['prefix']}_S{int(digits):03d}{letters}",
+            "section_number": e["number"], "section_title": title,
+            "chapter_name": chapter[-1] if chapter else None,
+            "status": "omitted" if e["omitted"] else "in_force"}))
+    for i, s in enumerate(schedules):
+        end = schedules[i + 1].start() if i + 1 < len(schedules) else len(body)
+        label = f"{s.group(1).title()} Schedule"
+        omitted = "Omitted" in body[s.start():end][:120]
+        pieces.append((s.start(), end, {
+            "id": f"{act['prefix']}_SCH{ORDINALS[s.group(1)]}",
+            "section_number": label, "section_title": label, "chapter_name": None,
+            "status": "omitted" if omitted else "in_force"}))
 
-        json.dump(
-            records,
-            file,
-            indent=4,
-            ensure_ascii=False
-        )
+    records, attached = [], set()
+    for start, end, meta in pieces:
+        own = []
+        for n, note in enumerate(notes):
+            lo, hi = max(start, note["span"][0]), min(end, note["span"][1])
+            if lo < hi and uses_mark(body[lo:hi], note["mark"]):
+                own.append(f"{note['mark']} {note['text']}")
+                attached.add(n)
+        records.append({
+            "id": meta["id"], "act_name": act["name"],
+            "section_number": meta["section_number"],
+            "section_title": meta["section_title"],
+            "chapter_name": meta["chapter_name"], "jurisdiction": "India",
+            "status": meta["status"], "as_on": as_on.group(1) if as_on else None,
+            "source_file": act["raw"], "text": tidy(body[start:end]),
+            "amendment_notes": own})
+    loose = [notes[i]["text"] for i in range(len(notes)) if i not in attached]
+    if loose:
+        problems.append(f"{len(loose)} of {len(notes)} footnotes not linked to a section: {loose}")
+    return records, problems
 
-    print("\nParsing completed!")
 
-    print("Sections extracted:", len(records))
-
-    print(
-        "Unique section numbers:",
-        len({
-            record["section_number"]
-            for record in records
-        })
-    )
-
-    print("\nMissing sections:", missing)
-
-    # Check duplicate IDs.
-    ids = [record["id"] for record in records]
-
-    if len(ids) != len(set(ids)):
-        print("WARNING: Duplicate IDs found!")
-    else:
-        print("No duplicate IDs.")
-
-    print("\nOutput saved:", OUTPUT_FILE)
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--check", action="store_true", help="report only, write nothing")
+    args = ap.parse_args()
+    failed = False
+    for act in ACTS:
+        records, problems = parse_act(act)
+        active = sum(r["status"] == "in_force" for r in records)
+        print(f"{act['name']}: {len(records)} records "
+              f"({active} in force, {len(records) - active} omitted)")
+        for p in problems:
+            print("  -", p)
+        if any("NOT FOUND" in p for p in problems):
+            failed = True
+            print("  ! not written: a listed section is missing")
+        elif not args.check:
+            (OUT_DIR / act["out"]).write_text(
+                json.dumps(records, indent=4, ensure_ascii=False), encoding="utf-8")
+    return int(failed)
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
