@@ -70,13 +70,27 @@ def named_sections(query: str) -> list[str]:
     return [i for i in dict.fromkeys(ids) if i in load_sections()]
 
 
+def named_clauses(query: str) -> list[str]:
+    """Chunks holding a clause the question names, e.g. clause (7) for "Section 2(7)"."""
+    found = []
+    for number, clause in re.findall(r"\bsections?\s+(\d+[a-z]*)\s*\((\w{1,4})\)", query.lower()):
+        for section in named_sections(f"{query} section {number}"):
+            if section.split("_S")[1].lstrip("0").lower() != number:
+                continue
+            found += [c["id"] for c in build_chunks() if c["section_id"] == section
+                      and re.search(rf"(?m)^\W*(?:\d+\[)?\({clause}\)", c["raw"])][:1]
+    return list(dict.fromkeys(found))
+
+
 def search_chunks(query: str, case_id: str) -> list[str]:
     # imported here so rrf() can be tested without loading the embedding model
     from retrieval.bm25_index import bm25_search
     from retrieval.vector_store import dense_search
-    return rrf([dense_search(query, case_id, k=DENSE_K),
-                bm25_search(query, case_id, k=BM25_K),
-                defining_chunks(query) if case_id == STATUTES else []], top_n=None)
+    ranked = rrf([dense_search(query, case_id, k=DENSE_K),
+                  bm25_search(query, case_id, k=BM25_K),
+                  defining_chunks(query) if case_id == STATUTES else []], top_n=None)
+    named = named_clauses(query) if case_id == STATUTES else []
+    return list(dict.fromkeys(named + ranked))
 
 
 def hybrid_search(query: str, case_id: str, k: int = FINAL_K) -> list[str]:

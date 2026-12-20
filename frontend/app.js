@@ -3,8 +3,7 @@ const $ = (id) => document.getElementById(id);
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const EASE = "cubic-bezier(.65, 0, .12, 1)";
 const OUT = "cubic-bezier(.16, 1, .3, 1)";
-const TABS = ["ask", "acts", "history"];
-const HEADLINES = { ask: "What does the law say?", acts: "Read the Acts", history: "Your questions" };
+const TABS = ["home", "ask", "acts"];
 const SHORT = { ITA2000: "IT Act", CPA2019: "Consumer Act", COMP2002: "Competition Act" };
 
 /* Builds elements with text only, so nothing in an answer is read as HTML. */
@@ -39,24 +38,8 @@ function moveFolder() {
   $("folder").style.width = button.offsetWidth + "px";
   $("folder").style.transform = `translateX(${button.offsetLeft}px)`;
 }
-function setHeadline(text, direction) {
-  const h = $("headline");
-  h.querySelectorAll(".leaving").forEach((n) => n.remove());
-  const old = h.firstElementChild;
-  const next = el("span", {}, text);
-  h.append(next);
-  if (!old) return;
-  old.classList.add("leaving");
-  old.setAttribute("aria-hidden", "true");
-  animate(old, [{ transform: "none" }, { transform: `translateY(${-110 * direction}%)` }], { duration: 560, easing: EASE })
-    .finished.then(() => old.remove(), () => {});
-  animate(next, [{ transform: `translateY(${110 * direction}%)` }, { transform: "none" }], { duration: 560, easing: EASE });
-}
-function setCompact() {
-  $("stage").classList.toggle("compact", tab !== "ask" || !$("result").hidden);
-}
 function showTab(name, { focus = false, push = true } = {}) {
-  if (!TABS.includes(name)) name = "ask";
+  if (!TABS.includes(name)) name = "home";
   if (name === tab) return;
   const before = tab;
   const direction = TABS.indexOf(name) > TABS.indexOf(before) ? 1 : -1;
@@ -74,15 +57,15 @@ function showTab(name, { focus = false, push = true } = {}) {
     $("tab-" + t).tabIndex = t === name ? 0 : -1;
   }
   tab = name;
-  if (name === "history") drawHistory();
+  document.body.dataset.tab = name;      // the black area folds away outside Home
+  $("hero").inert = name !== "home";
   if (name === "acts") openLibrary();
   if (name === "ask") fitQuestion();
-  setHeadline(HEADLINES[name], direction);
-  setCompact();
   moveFolder();
   if (focus) $("tab-" + name).focus();
   if (push) history.pushState(null, "", "#" + name);
   if (!before) return;
+  scrollTo({ top: 0, behavior: "instant" });
 
   const leaving = $("panel-" + before);
   const entering = $("panel-" + name);
@@ -92,10 +75,11 @@ function showTab(name, { focus = false, push = true } = {}) {
   const out = animate(leaving,
     [{ opacity: 1, transform: "none" }, { opacity: 0, transform: `translateX(${-slide}px)` }],
     { duration: 300, easing: "ease-in" });
+  const tall = (height) => Math.min(height, innerHeight) + "px";
   const mine = running = [out,
     animate(entering, [{ opacity: 0, transform: `translateX(${slide}px)` }, { opacity: 1, transform: "none" }],
       { duration: 600, delay: 160, easing: OUT }),
-    animate(box, [{ minHeight: Math.max(from, to) + "px" }, { minHeight: to + "px" }], { duration: 620, easing: EASE })];
+    animate(box, [{ minHeight: tall(Math.max(from, to)) }, { minHeight: tall(to) }], { duration: 620, easing: EASE })];
   out.finished.then(() => { leaving.hidden = true; leaving.classList.remove("leaving"); }, () => {});
   Promise.all(mine.map((a) => a.finished)).then(() => mine.forEach((a) => a.cancel()), () => {});
 }
@@ -108,9 +92,13 @@ TABS.forEach((name, i) => {
     showTab(TABS[(to + TABS.length) % TABS.length], { focus: true });
   });
 });
+document.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => {
+  showTab(b.dataset.go);
+  $("question").focus({ preventScroll: true });
+}));
 addEventListener("popstate", () => {
   const name = location.hash.slice(1);
-  if (!name || TABS.includes(name)) showTab(name || "ask", { push: false });
+  if (!name || TABS.includes(name)) showTab(name || "home", { push: false });
 });
 addEventListener("resize", () => {
   $("folder").classList.remove("ready");
@@ -164,35 +152,21 @@ function lawText(record) {
   }
   return box;
 }
-const online = new Map();      // what Indian Kanoon returned, by source ID
+const online = new Map();      // documents and Indian Kanoon results, by source ID
 const remember = (sources) => Object.entries(sources || {}).forEach(([id, s]) => online.set(id, s));
 function sectionName(id) {
+  if (id.startsWith("DOC_")) {
+    const d = online.get(id);
+    return d ? `${d.section_title}, ${d.place.split(" of ")[0].toLowerCase()}` : "Your document";
+  }
   if (id.startsWith("IK_")) return (online.get(id)?.section_title || "Indian Kanoon document").replace(/ on \d{1,2} \w+,? \d{4}$/, "");
   const [act, part = ""] = id.split("_");
   const m = /^S0*(\d+)([A-Z]*)$/.exec(part);
   return `${SHORT[act] || act}, ` + (m ? `section ${m[1]}${m[2]}` : `schedule ${part.replace("SCH", "")}`);
 }
 
-/* ----------------------------------------------------------------- ask */
-let request = null;
-
-function fitQuestion() {
-  const q = $("question");
-  q.style.height = "auto";
-  if (q.offsetParent) q.style.height = q.scrollHeight + q.offsetHeight - q.clientHeight + "px";
-}
-function setBusy(busy) {
-  $("submit").textContent = busy ? "Stop" : "Ask";
-  $("submit").classList.toggle("stop", busy);
-}
-function step(text) {
-  $("steps").querySelectorAll(".now").forEach((n) => { n.className = "done"; });
-  const li = el("li", { class: "now" }, text);
-  $("steps").append(li);
-  $("announce").textContent = text;
-  animate(li, RISE, { duration: 420, easing: OUT });
-}
-const ID = "(?:[A-Z]+\\d{4}_(?:S\\d{3}[A-Z]*|SCH\\d)|IK_\\d+)";
+/* --------------------------------------------------------------- prose */
+const ID = "(?:[A-Z]+\\d{4}_(?:S\\d{3}[A-Z]*|SCH\\d)|IK_\\d+|DOC_[0-9A-F]{8}_P\\d{3})";
 const IDS = new RegExp(ID, "g");
 const CITES = new RegExp(`[\\[(【]?${ID}(?:\\s*(?:,|;|and)?\\s*[\\[【]?${ID})*[\\])】]?`, "g");
 
@@ -205,8 +179,9 @@ function inline(node, text) {
     m[0].match(IDS).forEach((id, i) => {
       if (i) node.append(" ");
       const name = sectionName(id);
-      const short = name.length > 34 ? name.slice(0, 33).trimEnd() + "…" : name;
-      node.append(el("button", { type: "button", class: "cite", title: name, "aria-label": name, onclick: () => openSource(id, true) }, short));
+      const tail = id.startsWith("DOC_") ? name.slice(name.lastIndexOf(", ")) : "";
+      const short = name.length > 34 ? name.slice(0, 33 - tail.length).trimEnd() + "…" + tail : name;
+      node.append(el("button", { type: "button", class: "cite", title: name, "aria-label": name, onclick: (e) => openSource(id, e.currentTarget) }, short));
     });
     at = m.index + m[0].length;
   }
@@ -227,142 +202,355 @@ function prose(text) {
   }
   return box;
 }
-function drawSources(ids, cited) {
-  $("evidence").hidden = !ids.length;
-  const fromKanoon = ids.some((id) => online.has(id));
-  if (fromKanoon) $("powered").src = "https://api.indiankanoon.org/static/pics/ikanoon6_powered_transparent.png";
-  $("powered").hidden = !fromKanoon;
-  $("evidence-list").replaceChildren(...ids.map((id, i) => {
-    const title = el("small", {}, "Loading…");
-    const body = el("div");
-    const button = el("button", {
-      type: "button", "aria-expanded": "false", "aria-controls": "fold-" + id, onclick: () => openSource(id),
-    }, el("span", {}, el("strong", {}, sectionName(id)), title), el("i", { "aria-hidden": "true" }));
-    const row = el("div", { class: "source", id: "source-" + id },
-      el("h3", {}, button), el("div", { class: "fold", id: "fold-" + id }, body));
-    getSection(id).then((r) => {
-      title.replaceChildren(r.url ? [r.court, r.date, r.note].filter(Boolean).join(". ")
-        : r.section_title + (r.status === "omitted" ? " (no longer in force)" : ""));
-      if (cited.has(id)) title.append(el("span", { class: "cited" }, " Cited"));
-      const law = lawText(r);
-      law.tabIndex = 0;
-      law.setAttribute("role", "region");
-      law.setAttribute("aria-label", "Text of " + sectionName(id));
-      if (r.url) law.prepend(el("p", {}, el("a", { class: "text-link", href: r.url, target: "_blank", rel: "noopener noreferrer" }, "Read on Indian Kanoon")));
-      body.replaceChildren(law);
-    }, () => { title.textContent = "Couldn't load this section. Check that the server is running."; });
-    animate(row, RISE, { duration: 520, delay: i * 60, easing: OUT });
-    return row;
+/* --------------------------------------------------------------- chats */
+const KEY = "judyai-chats";
+const MAX_FILES = 5;
+let request = null;          // the question being answered, if any
+let chat = newChat();
+
+function newChat() {
+  return { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: "", at: Date.now(), documents: [], turns: [] };
+}
+function stored(key) {
+  try {
+    const list = JSON.parse(localStorage.getItem(key));
+    return Array.isArray(list) ? list : [];
+  } catch { return []; }
+}
+function store(list) {
+  try { localStorage.setItem(KEY, JSON.stringify(list)); } catch { /* storage is off or full */ }
+}
+function forget(documents) {
+  documents.forEach((d) => d.id && fetch("/api/documents/" + d.id, { method: "DELETE" }).catch(() => {}));
+}
+function saveChat(c) {
+  if (c.deleted) return;
+  c.at = Date.now();
+  if (!c.title) c.title = c.turns[0]?.question || c.documents[0]?.name || "New chat";
+  const keep = { ...c, documents: c.documents.filter((d) => d.id), turns: c.turns.filter((t) => t.status) };
+  const list = [keep, ...stored(KEY).filter((x) => x.id !== c.id)];
+  list.slice(50).forEach((old) => forget(old.documents));
+  store(list.slice(0, 50));
+  drawChats();
+}
+function drawChats() {
+  $("chat-list").replaceChildren(...stored(KEY).map((c) => {
+    const remove = el("button", { type: "button", class: "remove", "aria-label": `Delete chat: ${c.title}`, onclick: () => {
+      if (!remove.dataset.sure) {
+        remove.dataset.sure = "1";
+        remove.textContent = "Confirm";
+        remove.setAttribute("aria-label", `Confirm deleting chat: ${c.title}`);
+        setTimeout(() => { delete remove.dataset.sure; remove.textContent = "Delete"; }, 4000);
+        return;
+      }
+      forget(c.documents);
+      store(stored(KEY).filter((x) => x.id !== c.id));
+      if (c.id !== chat.id) { drawChats(); return; }
+      chat.deleted = true;
+      openChat(newChat());
+    } }, "Delete");
+    return el("div", { class: "chat-row" },
+      el("button", { type: "button", class: "open", title: c.title, "aria-current": c.id === chat.id, onclick: () => openChat(c) }, c.title), remove);
   }));
 }
-function openSource(id, reveal = false) {
-  const fold = $("fold-" + id);
-  if (!fold && id.startsWith("IK_")) return;
-  if (!fold) { showTab("acts"); openLibrary(id); return; }
-  const open = reveal || !fold.classList.contains("open");
-  const row = $("source-" + id);
-  const button = row.querySelector("button");
-  fold.classList.toggle("open", open);
-  button.setAttribute("aria-expanded", open);
-  if (reveal) {
-    row.scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "nearest" });
-    button.focus({ preventScroll: true });
-    row.animate([{ backgroundColor: "#e8eeff" }, { backgroundColor: "#fff" }], { duration: 1400, easing: "ease-out" });
+function openChat(next) {
+  request?.abort();
+  closeSource();
+  chat = next;
+  $("thread").replaceChildren(...chat.turns.map((t) => drawTurn(t).node));
+  $("field-error").textContent = "";
+  $("empty").hidden = chat.turns.length > 0;
+  toggleChats(false);
+  drawFiles();
+  drawChats();
+  $("question").focus({ preventScroll: true });
+}
+function toggleChats(open) {
+  $("chat").classList.toggle("listing", open);
+  $("show-chats").setAttribute("aria-expanded", open);
+}
+$("new-chat").addEventListener("click", () => openChat(newChat()));
+$("show-chats").addEventListener("click", () => toggleChats(!$("chat").classList.contains("listing")));
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("#chats, #show-chats")) toggleChats(false);
+});
+
+/* ----------------------------------------------------------- documents */
+function aboutFile(d) {
+  if (d.error) return d.error;
+  if (!d.id) return d.state;
+  const unit = d.unit.toLowerCase() + (d.pages === 1 ? "" : "s");
+  return `${d.pages} ${unit}` + (d.unclear ? ", hard to read, so check it" : d.scanned ? ", read from a scan" : "");
+}
+function drawFiles() {
+  $("files").replaceChildren(...chat.documents.map((d) => el("li", { class: d.error ? "bad" : d.id ? "" : "busy" },
+    el("span", {}, el("strong", { title: d.name }, d.name), el("small", {}, aboutFile(d))),
+    el("button", { type: "button", "aria-label": `Remove ${d.name}`, onclick: () => removeFile(d) }, "Remove"))));
+  const ready = chat.documents.filter((d) => d.id);
+  // Offered until the newest document has been asked about
+  $("suggest").hidden = !ready.length || chat.turns.some((t) => t.at > Math.max(...ready.map((d) => d.ready || 0)));
+  $("suggest").replaceChildren(
+    el("button", { type: "button", onclick: () => ask(`Analyse ${ready.map((d) => d.name).join(", ")}`, true) }, ready.length > 1 ? "Analyse them" : "Analyse it"),
+    el("button", { type: "button", onclick: () => ask("What dates and deadlines does my document set?") }, "Find dates and deadlines"),
+    el("button", { type: "button", onclick: () => ask("How can the agreement in my document be ended?") }, "How can it end?"));
+}
+function removeFile(d) {
+  d.reading?.abort();
+  forget([d]);
+  chat.documents = chat.documents.filter((x) => x !== d);
+  if (chat.turns.length || chat.documents.length) saveChat(chat);
+  drawFiles();
+}
+async function* lines(res) {
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  for (let rest = ""; ;) {
+    const { value, done } = await reader.read();
+    if (done) return;
+    const parts = (rest + value).split("\n");
+    rest = parts.pop();
+    for (const line of parts) if (line) yield JSON.parse(line);
   }
 }
+async function addFiles(files) {
+  const into = chat;
+  into.documents = into.documents.filter((d) => !d.error);
+  const room = Math.max(0, MAX_FILES - into.documents.length);
+  $("field-error").textContent = files.length > room ? `A chat can hold ${MAX_FILES} documents.` : "";
+  const added = [...files].slice(0, room).map((file) => ({ file, name: file.name, state: "Waiting", reading: new AbortController() }));
+  into.documents.push(...added);
+  const show = () => { if (chat === into) drawFiles(); };
+  show();
+  for (const d of added) {
+    const gone = () => d.reading.signal.aborted;
+    if (gone()) continue;
+    d.state = "Reading";
+    show();
+    try {
+      if (d.file.size > 25 * 1024 * 1024) throw new Error("This file is larger than 25 MB.");
+      const body = new FormData();
+      body.append("file", d.file);
+      const res = await fetch("/api/documents", { method: "POST", body, signal: d.reading.signal });
+      if (!res.ok) throw new Error("This file couldn't be added.");
+      for await (const event of lines(res)) {
+        if (event.type === "reading") d.state = `Reading page ${event.done} of ${event.of}`;
+        else if (event.type === "indexing") d.state = "Almost ready";
+        else if (event.type === "error") throw new Error(event.message);
+        else {
+          const { type, ...info } = event;
+          if (gone()) forget([info]); else Object.assign(d, info, { ready: Date.now() });
+        }
+        show();
+      }
+      if (!d.id && !gone()) throw new Error("This file couldn't be read.");
+    } catch (error) {
+      d.error = error instanceof TypeError ? "Can't reach JudyAI. Check that the server is running." : error.message;
+    }
+    delete d.file;
+    if (d.id) {
+      delete d.state;
+      delete d.reading;
+      saveChat(into);
+      $("announce").textContent = `${d.name} is ready`;
+    }
+    show();
+  }
+}
+$("attach").addEventListener("click", () => $("file").click());
+$("file").addEventListener("change", () => { addFiles([...$("file").files]); $("file").value = ""; });
+let drags = 0;
+const hasFiles = (e) => e.dataTransfer?.types.includes("Files");
+addEventListener("dragover", (e) => { if (hasFiles(e)) e.preventDefault(); });
+addEventListener("dragenter", (e) => { if (hasFiles(e) && tab === "ask") { drags += 1; $("drop").classList.add("on"); } });
+addEventListener("dragleave", (e) => { if (hasFiles(e) && --drags <= 0) { drags = 0; $("drop").classList.remove("on"); } });
+addEventListener("drop", (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();      // otherwise the browser would leave JudyAI to open the file
+  drags = 0;
+  $("drop").classList.remove("on");
+  if (tab === "ask") addFiles([...e.dataTransfer.files]);
+});
+
+/* ------------------------------------------------------------- answers */
 const VERDICTS = {
   verified: ["Every claim passed the check", "verdict"],
   not_found: ["Not found", "verdict no"],
   withheld: ["Answer withheld", "verdict no"],
+  stopped: ["Stopped", "verdict no"],
+  failed: ["No answer", "verdict no"],
 };
-const MESSAGES = {
-  not_found: "None of the sections JudyAI found answer this. It covers the IT Act, the Consumer Protection Act and the Competition Act. If your question is about one of them, name the Act or a section number.",
-  withheld: "JudyAI wrote three drafts, but none passed its check against the law, so it isn't showing one. Read the sections listed here, or ask a narrower question.",
-};
-const verdictOf = (entry) => VERDICTS[entry.status] || VERDICTS.withheld;
+function messageFor(t) {
+  if (t.status === "verified" || t.status === "failed") return t.text;
+  if (t.status === "stopped") return "You stopped this question.";
+  if (t.status === "withheld") return "JudyAI wrote three drafts, but none passed its check against the sources, so it isn't showing one. Read the sources below, or ask a narrower question.";
+  if (t.documents) return "Neither the parts of your document that JudyAI looked at nor the laws it found answer this. Try using the words your document uses.";
+  return t.online ? "None of the laws or rulings JudyAI found answer this. Try naming the Act, the section or the legal term."
+    : "The three built-in Acts don't seem to answer this. Turn on other laws and rulings to search more widely, or name the Act or section you mean.";
+}
+function drawTurn(t) {
+  const reply = el("div", { class: "reply" });
+  const node = el("article", { class: "turn" }, el("p", { class: "said" }, t.question), reply);
+  if (t.status) drawAnswer(reply, t);
+  return { node, reply };
+}
+function drawAnswer(reply, t) {
+  remember(t.sources);
+  const [label, style] = VERDICTS[t.status] || VERDICTS.withheld;
+  const box = el("div", {}, t.understood ? el("p", { class: "fine" }, "Understood as: " + t.understood) : null,
+    el("p", { class: style }, label), prose(messageFor(t)),
+    t.notice ? el("p", { class: "notice" }, t.notice) : null);
+  const ids = t.ids || [];
+  const actions = el("div", { class: "actions" });
+  if (ids.some((id) => id.startsWith("IK_"))) {
+    box.append(el("img", { class: "powered", alt: "Powered by Indian Kanoon",
+      src: "https://api.indiankanoon.org/static/pics/ikanoon6_powered_transparent.png" }));
+  }
+  box.append(actions);
+  if (ids.length) {
+    const cited = new Set(t.status === "verified" ? t.text.match(IDS) : []);
+    const fold = el("div", { class: "fold" }, el("div", {}, el("ul", { class: "source-list" },
+      ...[...ids].sort((a, b) => cited.has(b) - cited.has(a)).map((id) => el("li", {},
+        el("button", { type: "button", onclick: (e) => openSource(id, e.currentTarget) }, sectionName(id)),
+        cited.has(id) ? el("span", {}, "Cited") : null)))));
+    const toggle = el("button", { type: "button", class: "text-link", "aria-expanded": "false", onclick: () => {
+      toggle.setAttribute("aria-expanded", fold.classList.toggle("open"));
+    } }, `${ids.length} ${ids.length === 1 ? "source" : "sources"} searched`);
+    actions.append(toggle);
+    box.append(fold);
+  }
+  if (t.status === "verified") {
+    const copy = el("button", { type: "button", class: "text-link", onclick: async () => {
+      const text = t.text.replace(CITES, (m) => "[" + m.match(IDS).map(sectionName).join("; ") + "]").replace(/\*\*/g, "");
+      try { await navigator.clipboard.writeText(text); copy.textContent = "Copied"; } catch { copy.textContent = "Couldn't copy"; }
+      setTimeout(() => { copy.textContent = "Copy answer"; }, 2000);
+    } }, "Copy answer");
+    actions.append(copy);
+  }
+  if (t.status === "stopped" || t.status === "failed") {
+    actions.append(el("button", { type: "button", class: "text-link", onclick: () => ask(t.question, t.analyse) }, "Ask again"));
+  }
+  reply.replaceChildren(box);
+  return box;
+}
 
-function drawAnswer(entry) {
-  const [label, style] = verdictOf(entry);
-  remember(entry.sources);
-  const message = entry.status === "not_found" && entry.online
-    ? "None of the laws or rulings JudyAI found answer this. Try naming the Act, the section or the legal term." : MESSAGES[entry.status];
-  const box = el("div", {}, el("p", { class: style }, label), prose(message || entry.text),
-    entry.notice ? el("p", { class: "notice" }, entry.notice) : null);
-  $("answer").replaceChildren(box);
-  $("announce").textContent = label;
-  const cited = new Set(entry.status === "verified" ? entry.text.match(IDS) : []);
-  drawSources([...entry.ids].sort((a, b) => cited.has(b) - cited.has(a)), cited);
-  animate(box, RISE, { duration: 640, easing: OUT });
+/* -------------------------------------------------------- source panel */
+let opener = null;
+async function openSource(id, from) {
+  opener = from || opener;
+  $("chat").classList.add("reading");
+  $("source").inert = false;
+  $("source-title").textContent = sectionName(id);
+  const body = $("source-body");
+  body.dataset.id = id;
+  let page;
+  try {
+    const r = await getSection(id);
+    const where = r.kind ? [r.place, r.court, r.date].filter(Boolean).join(", ") : `${r.act_name}, ${r.label.replace("Section", "section")}`;
+    page = el("div", {}, r.kind ? null : el("p", { class: "source-name" }, r.section_title),
+      el("p", { class: "where" }, where),
+      r.note ? el("p", { class: "notice" }, r.note) : null,
+      r.status === "omitted" ? el("p", { class: "verdict no" }, "No longer in force") : null,
+      r.url ? el("a", { class: "text-link", href: r.url, target: "_blank", rel: "noopener noreferrer" }, "Read on Indian Kanoon") : null,
+      r.kind ? null : el("button", { type: "button", class: "text-link", onclick: () => { showTab("acts"); openLibrary(id); } }, "Open in Acts"),
+      lawText(r));
+  } catch (error) {
+    page = el("p", { class: "empty" }, error.message === "404" ? "This source is no longer stored here."
+      : "Couldn't load this source. Check that the server is running.");
+  }
+  if (body.dataset.id !== id) return;
+  body.replaceChildren(page);
+  $("source").scrollTop = 0;
+  animate(page, RISE, { duration: 460, easing: OUT });
+  $("source-title").focus({ preventScroll: true });
 }
-function drawProblem(text) {
-  if (!$("question").value) { $("question").value = $("asked").textContent; fitQuestion(); }
-  $("steps").replaceChildren();
-  $("evidence").hidden = true;
-  $("announce").textContent = text;
-  $("answer").replaceChildren(el("div", {}, el("p", { class: "verdict no" }, "No answer"), prose(text)));
+function closeSource() {
+  if (!$("chat").classList.contains("reading")) return;
+  $("chat").classList.remove("reading");
+  $("source").inert = true;
+  if (opener?.isConnected) opener.focus({ preventScroll: true });
 }
-function openResult(question) {
-  $("starters").hidden = true;
-  $("result").hidden = false;
-  $("asked").textContent = question;
-  $("steps").replaceChildren();
-  $("answer").replaceChildren();
-  $("evidence-list").replaceChildren();
-  $("evidence").hidden = true;
+$("close-source").addEventListener("click", closeSource);
+addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || tab !== "ask") return;
+  if ($("chat").classList.contains("listing")) toggleChats(false); else closeSource();
+});
+
+/* ----------------------------------------------------------------- ask */
+function fitQuestion() {
+  const q = $("question");
+  q.style.height = "auto";
+  if (q.offsetParent) q.style.height = Math.min(q.scrollHeight, 220) + "px";
+}
+function setBusy(busy) {
+  $("submit").textContent = busy ? "Stop" : "Ask";
+  $("submit").classList.toggle("stop", busy);
+}
+async function ask(question, analyse = false) {
+  if (request) return;
+  if (chat.documents.some((d) => !d.id && !d.error)) {
+    $("field-error").textContent = "Your document is still being read. Ask once it's ready.";
+    return;
+  }
+  const into = chat;
+  into.documents = into.documents.filter((d) => !d.error);
+  const mine = request = new AbortController();
+  const documents = into.documents.filter((d) => d.id).map((d) => d.id);
+  const wide = !analyse && $("online").checked && !$("online").disabled;
+  // Follow-up questions are understood from the last few answers
+  const past = analyse ? [] : into.turns.filter((t) => t.status === "verified").slice(-3).map((t) => ({
+    question: (t.understood || t.question).slice(0, 1000), answer: t.text.replace(CITES, "").slice(0, 1500) }));
+  const turn = { question, analyse, online: wide, documents: documents.length, at: Date.now() };
+  into.turns.push(turn);
+  const { node, reply } = drawTurn(turn);
+  const steps = el("ol", { class: "steps" });
+  const step = (text) => {
+    steps.querySelectorAll(".now").forEach((n) => { n.className = "done"; });
+    const li = el("li", { class: "now" }, text);
+    steps.append(li);
+    $("announce").textContent = text;
+    animate(li, RISE, { duration: 420, easing: OUT });
+  };
+  reply.append(steps);
+  $("empty").hidden = true;
   $("field-error").textContent = "";
   $("question").value = "";
-  $("question").placeholder = "Ask another question";
   fitQuestion();
-  setCompact();
-}
-async function ask(question) {
-  request?.abort();
-  const mine = request = new AbortController();
-  openResult(question);
+  $("thread").append(node);
+  drawFiles();
   setBusy(true);
-  step("Searching the Acts");
-  const wide = $("online").checked && !$("online").disabled;
+  step(documents.length || past.length ? "Reading your question" : "Searching the Acts");
+  animate(node, RISE, { duration: 480, easing: OUT }).finished.then((a) => a.cancel(), () => {});
+  node.scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "start" });
   let final = null;
-  const handle = (event) => {
-    if (event.type === "sections") { remember(event.sources); drawSources(event.ids, new Set()); }
-    else if (event.type === "online") step("Searching Indian Kanoon for laws and rulings");
-    else if (event.type === "drafting") step(event.attempt === 1 ? "Writing an answer" : `Draft ${event.attempt - 1} didn't pass. Rewriting it`);
-    else if (event.type === "checking") step("Checking every claim against the law");
-    else final = event;
-  };
   try {
     const res = await fetch("/api/ask", {
-      method: "POST", signal: mine.signal,
-      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ qn: question, online: wide }),
+      method: "POST", signal: mine.signal, headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ qn: question.slice(0, 1000), online: wide, documents, history: past, analyse }),
     });
-    if (!res.ok) throw new Error(res.status);
-    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-    for (let rest = ""; ;) {
-      const { value, done } = await reader.read();
-      if (done || mine !== request) break;
-      const lines = (rest + value).split("\n");
-      rest = lines.pop();
-      lines.filter(Boolean).forEach((line) => handle(JSON.parse(line)));
+    if (res.status === 410) throw new Error("A document in this chat is no longer stored here. Remove it, then ask again.");
+    if (!res.ok) throw new Error("JudyAI couldn't accept this question. Reload the page, then ask again.");
+    for await (const event of lines(res)) {
+      if (event.type === "understood") turn.understood = event.text;
+      else if (event.type === "documents") step("Looking through your documents");
+      else if (event.type === "online") step("Searching Indian Kanoon for laws and rulings");
+      else if (event.type === "sections") remember(event.sources);
+      else if (event.type === "drafting") step(event.attempt === 1 ? "Writing an answer" : `Draft ${event.attempt - 1} didn't pass. Rewriting it`);
+      else if (event.type === "checking") step("Checking every claim against the sources");
+      else final = event;
     }
-    if (mine !== request) return;
-    if (!final || final.type === "error") {
-      drawProblem("The question couldn't be completed. Check your internet connection and Groq key, then ask again. The server window shows the details.");
-      return;
-    }
-    $("steps").replaceChildren();
-    const entry = { question, status: final.status, text: final.text, ids: final.ids,
-      sources: final.sources, notice: final.notice, online: wide, at: Date.now() };
-    drawAnswer(entry);
-    saveHistory([entry, ...loadHistory()].slice(0, 50));
-    if (tab === "history") drawHistory();
+    if (final?.reason === "limit") throw new Error("Groq's free limit has been reached for both of JudyAI's models. Try again in about half an hour.");
+    if (!final || final.type === "error") throw new Error("The question couldn't be completed. Check your internet connection and Groq key, then ask again. The server window shows the details.");
+    const { type, ...answer } = final;
+    Object.assign(turn, answer);
   } catch (error) {
-    if (mine !== request) return;
-    drawProblem(error.name === "AbortError" ? "You stopped this question. Ask it again whenever you're ready."
-      : "Can't reach JudyAI. Check that the server is running, then ask again.");
-  } finally {
-    if (mine === request) { request = null; setBusy(false); }
-    if (wide) loadOnline();
+    if (error.name === "AbortError") turn.status = "stopped";
+    else Object.assign(turn, { status: "failed", text: error instanceof TypeError ? "Can't reach JudyAI. Check that the server is running, then ask again." : error.message });
   }
+  request = null;
+  setBusy(false);
+  animate(drawAnswer(reply, turn), RISE, { duration: 620, easing: OUT });
+  $("announce").textContent = VERDICTS[turn.status][0];
+  saveChat(into);
+  if (wide) loadOnline();
 }
 async function loadOnline() {
   let s;
@@ -373,11 +561,17 @@ async function loadOnline() {
   let saved = null;
   try { saved = localStorage.getItem("judyai-online"); } catch { /* storage is off */ }
   $("online").checked = usable && saved !== "off";
-  $("online-note").textContent = !s.ready ? "Add your Indian Kanoon key to .env, then reload"
-    : s.left > 0 ? `Usually ₹2 to ₹2.50, never more than ₹3. ${rupees(s.left)} left of JudyAI's ${rupees(s.limit)} limit`
-      : "Spending limit reached. Raise INDIANKANOON_LIMIT in .env to continue";
+  $("online-note").textContent = !s.ready ? "To search other laws and rulings, add your Indian Kanoon key to .env, then reload."
+    : s.left > 0 ? `Other laws and rulings usually cost ₹2 to ₹2.50 a question, never more than ₹3. ${rupees(s.left)} left of JudyAI's ${rupees(s.limit)} limit.`
+      : "Indian Kanoon spending limit reached. Raise INDIANKANOON_LIMIT in .env to continue.";
+  showCost();
+}
+// The cost matters only while the switch is on; a reason it can't be used always does
+function showCost() {
+  $("online-note").hidden = !$("online").checked && !$("online").disabled;
 }
 $("online").addEventListener("change", () => {
+  showCost();
   try { localStorage.setItem("judyai-online", $("online").checked ? "on" : "off"); } catch { /* storage is off */ }
 });
 $("composer").addEventListener("submit", (e) => {
@@ -399,8 +593,7 @@ $("question").addEventListener("keydown", (e) => {
 });
 $("starters").addEventListener("click", (e) => {
   const button = e.target.closest("button");
-  if (!button) return;
-  ask(button.textContent);
+  if (button) ask(button.textContent);
 });
 
 /* ---------------------------------------------------------------- acts */
@@ -498,64 +691,37 @@ async function openLibrary(id) {
 }
 $("filter").addEventListener("input", drawSections);
 
-/* ------------------------------------------------------------- history */
-const KEY = "judyai-history";
-function loadHistory() {
-  try {
-    const list = JSON.parse(localStorage.getItem(KEY));
-    return Array.isArray(list) ? list : [];
-  } catch { return []; }
-}
-function saveHistory(list) {
-  try { localStorage.setItem(KEY, JSON.stringify(list)); } catch { /* storage is off or full */ }
-}
-function reopen(entry) {
-  request?.abort();
-  request = null;
-  setBusy(false);
-  openResult(entry.question);
-  drawAnswer(entry);
-  showTab("ask");
-}
-function drawHistory() {
-  const list = loadHistory();
-  if (!list.length) {
-    $("history").replaceChildren(el("div", { class: "blank" }, el("h2", {}, "No questions yet"),
-      el("p", {}, "Answers you get are saved here, in this browser only."),
-      el("button", { class: "primary", type: "button", onclick: () => { showTab("ask"); $("question").focus(); } }, "Ask a question")));
-    return;
-  }
-  const clear = el("button", { class: "text-link", type: "button", onclick: () => {
-    if (clear.dataset.sure) { saveHistory([]); drawHistory(); return; }
-    clear.dataset.sure = "1";
-    clear.textContent = `Delete all ${list.length}? Select again to confirm`;
-    setTimeout(() => { delete clear.dataset.sure; clear.textContent = "Clear history"; }, 5000);
-  } }, "Clear history");
-  const when = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
-  $("history").replaceChildren(
-    el("div", { class: "history-head" }, el("p", {}, "Saved in this browser only"), clear),
-    el("div", {}, ...list.map((entry) => {
-      const row = el("div", { class: "entry", style: "overflow: clip" },
-        el("button", { class: "open", type: "button", onclick: () => reopen(entry) },
-          el("strong", {}, entry.question), el("small", {}, `${verdictOf(entry)[0]}, ${when.format(entry.at)}`)),
-        el("button", { class: "text-link", type: "button", "aria-label": `Delete "${entry.question}"`, onclick: async () => {
-          saveHistory(loadHistory().filter((e) => e.at !== entry.at));
-          await animate(row, [{ opacity: 1, height: row.offsetHeight + "px" }, { opacity: 0, height: "0px" }],
-            { duration: 320, easing: EASE }).finished;
-          drawHistory();
-        } }, "Delete"));
-      return row;
-    })));
-}
-
 /* --------------------------------------------------------------- start */
-showTab(location.hash.slice(1) || "ask", { push: false });
-fitQuestion();
+// Questions saved by the earlier version become chats
+const earlier = stored("judyai-history");
+if (earlier.length) {
+  store([...stored(KEY), ...earlier.map((t, i) => ({ id: "old" + t.at + i, title: t.question, at: t.at, documents: [], turns: [t] }))].slice(0, 50));
+  try { localStorage.removeItem("judyai-history"); } catch { /* storage is off */ }
+}
+showTab(location.hash.slice(1) || "home", { push: false });
+drawChats();
+drawFiles();
 loadActs().catch(() => {});
 loadOnline();
+
+// Home: the citation points to the words it came from
+function showExample() {
+  $("example-law").querySelectorAll("mark").forEach((m, i) => animate(m,
+    [{ backgroundSize: "0% 100%" }, { backgroundSize: "100% 100%" }], { duration: 700, delay: i * 420, easing: EASE }));
+}
+$("example-cite").addEventListener("click", showExample);
+new IntersectionObserver((seen, watcher) => {
+  if (!seen.some((s) => s.isIntersecting)) return;
+  watcher.disconnect();
+  showExample();
+}, { threshold: 0.6 }).observe($("example-law"));
+
 // The tabs and the sheet are one shape, so they rise together
 for (const part of [document.querySelector(".tabs"), $("sheet")]) {
   animate(part, [{ transform: "translateY(90px)" }, { transform: "none" }], { duration: 900, easing: OUT })
     .finished.then((a) => a.cancel());
 }
-requestAnimationFrame(() => requestAnimationFrame(() => $("folder").classList.add("ready")));
+requestAnimationFrame(() => requestAnimationFrame(() => {
+  document.body.classList.add("ready");
+  $("folder").classList.add("ready");
+}));

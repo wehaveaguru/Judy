@@ -1,7 +1,9 @@
 """The answer step, using fake models: no API calls and no cost."""
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
+import httpx
+from groq import RateLimitError
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
 
@@ -103,6 +105,29 @@ class VerifierTest(unittest.TestCase):
     def test_one_bad_claim_fails_the_answer(self):
         v = Verdict(claims=verdict().claims + verdict(False).claims)
         self.assertFalse(verify("ctx", GOOD, FakeModel([], [v]), IDS).ok)
+
+
+class BackupModelTest(unittest.TestCase):
+    def limit(self):
+        return RateLimitError("limit", response=httpx.Response(429, request=httpx.Request("POST", "http://x")), body=None)
+
+    def test_backup_takes_over_and_the_answer_says_so(self):
+        main, backup = Mock(), Mock()
+        main.invoke.side_effect = self.limit()
+        backup.invoke.return_value.text = agents.NOT_FOUND
+        with patch("agents.get_model", side_effect=lambda name=agents.MODEL: main if name == agents.MODEL else backup), \
+                patch("agents.hybrid_search", return_value=["ITA2000_S066C"]), patch("agents.search_chunks", return_value=[]):
+            *_, last = agents.research("q")
+        self.assertIn("backup model", last["notice"])
+
+    def test_no_paid_search_once_both_models_are_at_their_limit(self):
+        spent = Mock()
+        spent.invoke.side_effect = self.limit()
+        spent.with_structured_output.return_value.invoke.side_effect = self.limit()
+        with patch("agents.get_model", return_value=spent), patch("agents.hybrid_search", return_value=[]), \
+                patch("retrieval.kanoon.httpx.Client") as web, self.assertRaises(RateLimitError):
+            list(agents.research("q", online=True))
+        self.assertEqual(web.return_value.mock_calls, [])     # nothing was requested
 
 
 if __name__ == "__main__":

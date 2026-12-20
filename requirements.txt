@@ -1,0 +1,16 @@
+# Installed in .venv. Tested with Python 3.14
+fastapi
+uvicorn
+python-multipart
+httpx
+python-dotenv
+langchain
+langchain-groq
+chromadb
+rank-bm25
+sentence-transformers
+# Reading documents on this computer. PyMuPDF is AGPL: check its licence before selling JudyAI
+pymupdf
+python-docx
+rapidocr
+onnxruntime

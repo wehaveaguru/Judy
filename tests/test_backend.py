@@ -3,7 +3,9 @@ import json
 import unittest
 from unittest.mock import patch
 
+import httpx
 from fastapi.testclient import TestClient
+from groq import RateLimitError
 
 import backend
 
@@ -38,6 +40,10 @@ class BackendTest(unittest.TestCase):
     def test_steps_are_streamed_in_order(self):
         steps = [{"type": "sections", "ids": []}, {"type": "answer", "status": "verified"}]
         self.assertEqual(self.ask(return_value=iter(steps)), steps)
+
+    def test_a_usage_limit_is_named(self):
+        error = RateLimitError("org_secret", response=httpx.Response(429, request=httpx.Request("POST", "http://x")), body=None)
+        self.assertEqual(self.ask(side_effect=error), [{"type": "error", "reason": "limit"}])
 
     def test_errors_do_not_leak_details(self):
         self.assertEqual(self.ask(side_effect=RuntimeError("secret key")), [{"type": "error"}])
