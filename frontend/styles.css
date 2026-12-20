@@ -197,6 +197,7 @@ body:not([data-tab="home"]) .tabs { margin: -40px 0 0 124px; }
 .dock .fine { margin-top: 8px; }
 .files { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .files:empty { display: none; }
+.turn .files { justify-content: flex-end; margin-bottom: 8px; }
 .files li { display: flex; align-items: center; gap: 14px; max-width: 100%; padding: 8px 12px; border-radius: 10px; background: var(--blue-pale); font-size: 14px; line-height: 1.3; }
 .files span { min-width: 0; }
 .files strong { display: block; max-width: min(34ch, 48vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -282,13 +282,24 @@ function aboutFile(d) {
   const unit = d.unit.toLowerCase() + (d.pages === 1 ? "" : "s");
   return `${d.pages} ${unit}` + (d.unclear ? ", hard to read, so check it" : d.scanned ? ", read from a scan" : "");
 }
-function drawFiles() {
-  $("files").replaceChildren(...chat.documents.map((d) => el("li", { class: d.error ? "bad" : d.id ? "" : "busy" },
+// A document waits in the composer, then belongs to the first question sent after it was ready
+function sentWith(turn) {
+  const before = chat.turns[chat.turns.indexOf(turn) - 1]?.at ?? -1;
+  return chat.documents.filter((d) => d.id && (d.ready || 0) > before && (d.ready || 0) <= turn.at);
+}
+function waiting(d) {
+  return !d.id || !chat.turns.some((t) => t.at >= (d.ready || 0));
+}
+function fileItem(d) {
+  const item = el("li", { class: d.error ? "bad" : d.id ? "" : "busy" },
     el("span", {}, el("strong", { title: d.name }, d.name), el("small", {}, aboutFile(d))),
-    el("button", { type: "button", "aria-label": `Remove ${d.name}`, onclick: () => removeFile(d) }, "Remove"))));
-  const ready = chat.documents.filter((d) => d.id);
-  // Offered until the newest document has been asked about
-  $("suggest").hidden = !ready.length || chat.turns.some((t) => t.at > Math.max(...ready.map((d) => d.ready || 0)));
+    el("button", { type: "button", "aria-label": `Remove ${d.name}`, onclick: () => { item.remove(); removeFile(d); } }, "Remove"));
+  return item;
+}
+function drawFiles() {
+  $("files").replaceChildren(...chat.documents.filter(waiting).map(fileItem));
+  const ready = chat.documents.filter((d) => d.id && waiting(d));
+  $("suggest").hidden = !ready.length;
   $("suggest").replaceChildren(
     el("button", { type: "button", onclick: () => ask(`Analyse ${ready.map((d) => d.name).join(", ")}`, true) }, ready.length > 1 ? "Analyse them" : "Analyse it"),
     el("button", { type: "button", onclick: () => ask("What dates and deadlines does my document set?") }, "Find dates and deadlines"),
@@ -315,7 +326,7 @@ async function addFiles(files) {
   const into = chat;
   into.documents = into.documents.filter((d) => !d.error);
   const room = Math.max(0, MAX_FILES - into.documents.length);
-  $("field-error").textContent = files.length > room ? `A chat can hold ${MAX_FILES} documents.` : "";
+  $("field-error").textContent = files.length > room ? `A chat can hold ${MAX_FILES} documents. Remove one to add another.` : "";
   const added = [...files].slice(0, room).map((file) => ({ file, name: file.name, state: "Waiting", reading: new AbortController() }));
   into.documents.push(...added);
   const show = () => { if (chat === into) drawFiles(); };
@@ -388,7 +399,10 @@ function messageFor(t) {
 }
 function drawTurn(t) {
   const reply = el("div", { class: "reply" });
-  const node = el("article", { class: "turn" }, el("p", { class: "said" }, t.question), reply);
+  const files = sentWith(t);
+  const node = el("article", { class: "turn" },
+    files.length ? el("ul", { class: "files", "aria-label": "Documents sent" }, ...files.map(fileItem)) : null,
+    el("p", { class: "said" }, t.question), reply);
   if (t.status) drawAnswer(reply, t);
   return { node, reply };
 }
@@ -493,7 +507,10 @@ async function ask(question, analyse = false) {
   const into = chat;
   into.documents = into.documents.filter((d) => !d.error);
   const mine = request = new AbortController();
-  const documents = into.documents.filter((d) => d.id).map((d) => d.id);
+  // Follow-ups use every document in the chat; an analysis covers only the ones just attached
+  const all = into.documents.filter((d) => d.id);
+  const attached = all.filter(waiting);
+  const documents = (analyse && attached.length ? attached : all).map((d) => d.id);
   const wide = !analyse && $("online").checked && !$("online").disabled;
   // Follow-up questions are understood from the last few answers
   const past = analyse ? [] : into.turns.filter((t) => t.status === "verified").slice(-3).map((t) => ({
