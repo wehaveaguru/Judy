@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<title>JudyAI</title>
+<meta name="description" content="Ask a question about Indian law and read the sections behind the answer.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M2 8a4 4 0 0 1 4-4h7a4 4 0 0 1 4 4v2h9a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4z' fill='%231447ff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<a class="skip" href="#sheet">Skip to content</a>
+
+<header class="stage" id="stage">
+  <div class="masthead">
+    <p class="wordmark">JudyAI</p>
+    <p class="coverage" id="coverage"></p>
+  </div>
+  <h1 class="headline" id="headline"></h1>
+  <div class="tabs" role="tablist" aria-label="JudyAI">
+    <span class="folder" id="folder" aria-hidden="true"></span>
+    <button role="tab" id="tab-ask" aria-controls="panel-ask" aria-selected="true">Ask</button>
+    <button role="tab" id="tab-acts" aria-controls="panel-acts" aria-selected="false" tabindex="-1">Acts</button>
+    <button role="tab" id="tab-history" aria-controls="panel-history" aria-selected="false" tabindex="-1">History</button>
+  </div>
+</header>
+
+<main class="sheet" id="sheet" tabindex="-1">
+  <div class="panels" id="panels">
+
+    <section class="panel" role="tabpanel" id="panel-ask" aria-labelledby="tab-ask">
+      <form class="composer" id="composer">
+        <label class="sr" for="question">Your question</label>
+        <textarea id="question" rows="1" maxlength="1000" placeholder="What is the punishment for identity theft?"></textarea>
+        <button class="primary" id="submit" type="submit">Ask</button>
+      </form>
+      <p class="field-error" id="field-error" role="alert"></p>
+
+      <div id="starters" class="starters">
+        <h2>Try one of these</h2>
+        <ul>
+          <li><button type="button">Who is a consumer under the Consumer Protection Act?</button></li>
+          <li><button type="button">How long do I have to appeal an order of the Competition Commission?</button></li>
+          <li><button type="button">Is section 66A of the IT Act still in force?</button></li>
+          <li><button type="button">What are the penalties for misleading advertisements?</button></li>
+        </ul>
+      </div>
+
+      <div class="result" id="result" hidden>
+        <article class="answer">
+          <h2 id="asked"></h2>
+          <ol class="steps" id="steps"></ol>
+          <p class="sr" id="announce" role="status"></p>
+          <div id="answer"></div>
+        </article>
+        <aside class="evidence" id="evidence" hidden>
+          <h2>Sections searched</h2>
+          <div id="evidence-list"></div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="panel" role="tabpanel" id="panel-acts" aria-labelledby="tab-acts" hidden>
+      <div class="library">
+        <div class="index">
+          <div class="act-switch" id="act-switch" role="group" aria-label="Choose an Act"></div>
+          <label class="sr" for="filter">Find a section by number or title</label>
+          <input id="filter" type="search" placeholder="Section number or title" autocomplete="off">
+          <div class="section-list" id="section-list"></div>
+        </div>
+        <article class="reader" id="reader" tabindex="-1"></article>
+      </div>
+    </section>
+
+    <section class="panel" role="tabpanel" id="panel-history" aria-labelledby="tab-history" hidden>
+      <div id="history"></div>
+    </section>
+
+  </div>
+  <footer class="foot">
+    <p>JudyAI covers three Acts and no court rulings yet. Check the official text before relying on an answer.</p>
+  </footer>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -4,6 +4,7 @@
 """
 import logging
 import sys
+from collections.abc import Iterator
 from functools import lru_cache
 
 from dotenv import load_dotenv
@@ -28,6 +29,7 @@ Cite the section ID in square brackets after each statement, e.g. [ITA2000_S066C
 Quote numbers, periods and penalties exactly as the sections state them.
 Markers such as "3[" or "2***" are amendment references, not part of the law's numbers.
 If a section is marked OMITTED, say that it is no longer in force.
+Write short paragraphs or a "- " list. Never use tables or headings.
 "[...]" means part of a section was left out: never guess what it says.
 If the sections do not contain the answer, reply exactly: {NOT_FOUND}"""
 
@@ -79,31 +81,50 @@ def build_context(query: str, ids: list[str]) -> str:
     return "\n\n".join(blocks)
 
 
-def answer_question(query: str, model=None) -> str:
-    """Find sections, draft a cited answer, and return it only if it passes checks."""
+def research(query: str, model=None) -> Iterator[dict]:
+    """Answer a question, yielding each step as it happens.
+
+    The last event is always {"type": "answer", "status", "text", "ids"}, where
+    status is "verified", "not_found" or "withheld".
+    """
+    def answer(status: str, text: str) -> dict:
+        return {"type": "answer", "status": status, "text": text, "ids": ids}
+
     ids = hybrid_search(query, STATUTES, k=TOP_SECTIONS)
     log.info("retrieved: %s", ids)
     if not ids:
-        return f"{NOT_FOUND}: no matching sections were retrieved."
+        yield answer("not_found", f"{NOT_FOUND}: no matching sections were retrieved.")
+        return
+    yield {"type": "sections", "ids": ids}
     context = build_context(query, ids)
     model = model or get_model()
 
     messages = [("system", SYSTEM), ("human", f"Question: {query}\n\nSections:\n{context}")]
     for attempt in range(1, MAX_DRAFTS + 1):
+        yield {"type": "drafting", "attempt": attempt}
         draft = model.invoke(messages).text.strip()
         if draft.startswith(NOT_FOUND):
-            return f"{NOT_FOUND}. Sections checked: {', '.join(ids)}."
+            yield answer("not_found", f"{NOT_FOUND}. Sections checked: {', '.join(ids)}.")
+            return
+        yield {"type": "checking", "attempt": attempt}
         result = verify(context, draft, model, ids)
         if result.ok:
-            return draft
+            yield answer("verified", draft)
+            return
         log.info("draft %d rejected: %s", attempt, result.problems)
         messages = messages[:2] + [
             ("ai", draft),
             ("human", "A checker found these problems:\n- " + "\n- ".join(result.problems)
              + "\nRewrite the answer so that every statement is supported and cited. "
                "Remove anything the sections do not say.")]
-    return ("I couldn't write an answer that passed verification, so I'm not showing one. "
-            f"These sections may help: {', '.join(ids)}.")
+    yield answer("withheld",
+                 "I couldn't write an answer that passed verification, so I'm not showing one. "
+                 f"These sections may help: {', '.join(ids)}.")
+
+
+def answer_question(query: str, model=None) -> str:
+    """Find sections, draft a cited answer, and return it only if it passes checks."""
+    return list(research(query, model))[-1]["text"]
 
 
 @tool(return_direct=True)
