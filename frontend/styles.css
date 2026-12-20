@@ -95,13 +95,19 @@ button { cursor: pointer; background: none; border: 0; padding: 0; text-align: l
 .primary.stop { background: var(--black); }
 .field-error { color: var(--blue-deep); font-weight: 700; font-size: 15px; min-height: 24px; margin-top: 8px; }
 
-.starters { margin-top: 20px; }
+.online { display: inline-flex; gap: 12px; align-items: flex-start; cursor: pointer; margin-top: 4px; }
+.online input { width: 20px; height: 20px; margin: 3px 0 0; accent-color: var(--blue); flex: none; }
+.online small { display: block; font-size: 15px; color: var(--ink-2); }
+.online:has(:disabled) { cursor: default; color: var(--ink-2); }
+.notice { margin-top: 24px; padding-top: 14px; border-top: 1px solid var(--rule); font-size: 15px; color: var(--ink-2); max-width: 66ch; }
+.powered { display: block; margin-bottom: 14px; }
+.starters { margin-top: 36px; }
 .starters h2 { font-size: 17px; font-weight: 400; color: var(--ink-2); margin-bottom: 8px; }
 .starters li { border-bottom: 1px solid var(--rule); }
 .starters button { display: block; width: 100%; padding: 17px 0; font-size: 20px; line-height: 1.35; letter-spacing: -.015em; transition: color 260ms, padding-left 420ms var(--out); }
 .starters button:hover { color: var(--blue); padding-left: 14px; }
 
-.result { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: clamp(36px, 6vw, 104px); margin-top: 20px; align-items: start; }
+.result { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: clamp(36px, 6vw, 104px); margin-top: 40px; align-items: start; }
 .answer h2 { font-size: clamp(24px, 2.4vw, 34px); line-height: 1.15; letter-spacing: -.035em; overflow-wrap: anywhere; }
 .steps { margin-top: 24px; }
 .steps:empty { display: none; }

@@ -36,6 +36,8 @@
         <button class="primary" id="submit" type="submit">Ask</button>
       </form>
       <p class="field-error" id="field-error" role="alert"></p>
+      <label class="online"><input type="checkbox" id="online" disabled>
+        <span><strong>Include other laws and court rulings</strong> <small id="online-note"></small></span></label>
 
       <div id="starters" class="starters">
         <h2>Try one of these</h2>
@@ -55,7 +57,8 @@
           <div id="answer"></div>
         </article>
         <aside class="evidence" id="evidence" hidden>
-          <h2>Sections searched</h2>
+          <h2>Sources searched</h2>
+          <img class="powered" id="powered" alt="Powered by Indian Kanoon" hidden>
           <div id="evidence-list"></div>
         </aside>
       </div>
@@ -79,7 +82,7 @@
 
   </div>
   <footer class="foot">
-    <p>JudyAI covers three Acts and no court rulings yet. Check the official text before relying on an answer.</p>
+    <p>JudyAI keeps three Acts on this computer. Other laws and court rulings come from Indian Kanoon when you include them. JudyAI can't tell whether a ruling was later overruled, so check before relying on an answer.</p>
   </footer>
 </main>
 <script src="/static/app.js"></script>

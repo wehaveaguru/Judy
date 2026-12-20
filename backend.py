@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 import agents
 from config import PROJECT_DIR, STATUTES
+from retrieval import kanoon
 from retrieval.hybrid import hybrid_search
 from retrieval.statutes import label, load_sections
 
@@ -50,6 +51,7 @@ app = FastAPI(title="JudyAI", lifespan=lifespan)
 
 class Question(BaseModel):
     qn: str = Field(min_length=1, max_length=1000, pattern=r"\S")
+    online: bool = False      # also search Indian Kanoon, which costs money
 
 
 @lru_cache(maxsize=1)
@@ -73,9 +75,16 @@ def get_acts():
 @app.get("/api/sections/{section_id}")
 def get_section(section_id: str):
     record = load_sections().get(section_id)
+    if record is None and (saved := kanoon.saved_document(section_id)):
+        return saved
     if record is None:
         raise HTTPException(404, "That section isn't in the library.")
     return {**record, "label": label(record)}
+
+
+@app.get("/api/online")
+def get_online():
+    return kanoon.status()
 
 
 @app.post("/api/ask")
@@ -84,7 +93,7 @@ def ask(q: Question):
     def events():
         try:
             prepare_search()
-            for event in agents.research(q.qn.strip()):
+            for event in agents.research(q.qn.strip(), online=q.online):
                 yield json.dumps(event) + "\n"
         except Exception:
             # Details stay in the server log; they can include request contents.

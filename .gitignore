@@ -1,3 +1,5 @@
 .env
 .venv/
 __pycache__/
+# Pages fetched from Indian Kanoon, and the spending total
+data/kanoon/

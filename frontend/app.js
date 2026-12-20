@@ -164,7 +164,10 @@ function lawText(record) {
   }
   return box;
 }
+const online = new Map();      // what Indian Kanoon returned, by source ID
+const remember = (sources) => Object.entries(sources || {}).forEach(([id, s]) => online.set(id, s));
 function sectionName(id) {
+  if (id.startsWith("IK_")) return (online.get(id)?.section_title || "Indian Kanoon document").replace(/ on \d{1,2} \w+,? \d{4}$/, "");
   const [act, part = ""] = id.split("_");
   const m = /^S0*(\d+)([A-Z]*)$/.exec(part);
   return `${SHORT[act] || act}, ` + (m ? `section ${m[1]}${m[2]}` : `schedule ${part.replace("SCH", "")}`);
@@ -189,19 +192,21 @@ function step(text) {
   $("announce").textContent = text;
   animate(li, RISE, { duration: 420, easing: OUT });
 }
-const ID = "[A-Z]+\\d{4}_(?:S\\d{3}[A-Z]*|SCH\\d)";
+const ID = "(?:[A-Z]+\\d{4}_(?:S\\d{3}[A-Z]*|SCH\\d)|IK_\\d+)";
 const IDS = new RegExp(ID, "g");
 const CITES = new RegExp(`[\\[(【]?${ID}(?:\\s*(?:,|;|and)?\\s*[\\[【]?${ID})*[\\])】]?`, "g");
 
 function inline(node, text) {
-  const plain = (s) => s.split(/\*\*(.+?)\*\*/).forEach((part, i) =>
-    node.append(i % 2 ? el("strong", {}, part) : part));
+  const plain = (s) => s.split(/(\*\*.+?\*\*|\*[^*\s][^*]*\*)/).forEach((part, i) =>
+    node.append(i % 2 ? el(part.startsWith("**") ? "strong" : "em", {}, part.replace(/^\*+|\*+$/g, "")) : part));
   let at = 0;
   for (const m of text.matchAll(CITES)) {
     plain(text.slice(at, m.index));
     m[0].match(IDS).forEach((id, i) => {
       if (i) node.append(" ");
-      node.append(el("button", { type: "button", class: "cite", onclick: () => openSource(id, true) }, sectionName(id)));
+      const name = sectionName(id);
+      const short = name.length > 34 ? name.slice(0, 33).trimEnd() + "…" : name;
+      node.append(el("button", { type: "button", class: "cite", title: name, "aria-label": name, onclick: () => openSource(id, true) }, short));
     });
     at = m.index + m[0].length;
   }
@@ -224,6 +229,9 @@ function prose(text) {
 }
 function drawSources(ids, cited) {
   $("evidence").hidden = !ids.length;
+  const fromKanoon = ids.some((id) => online.has(id));
+  if (fromKanoon) $("powered").src = "https://api.indiankanoon.org/static/pics/ikanoon6_powered_transparent.png";
+  $("powered").hidden = !fromKanoon;
   $("evidence-list").replaceChildren(...ids.map((id, i) => {
     const title = el("small", {}, "Loading…");
     const body = el("div");
@@ -233,12 +241,14 @@ function drawSources(ids, cited) {
     const row = el("div", { class: "source", id: "source-" + id },
       el("h3", {}, button), el("div", { class: "fold", id: "fold-" + id }, body));
     getSection(id).then((r) => {
-      title.replaceChildren(r.section_title + (r.status === "omitted" ? " (no longer in force)" : ""));
+      title.replaceChildren(r.url ? [r.court, r.date, r.note].filter(Boolean).join(". ")
+        : r.section_title + (r.status === "omitted" ? " (no longer in force)" : ""));
       if (cited.has(id)) title.append(el("span", { class: "cited" }, " Cited"));
       const law = lawText(r);
       law.tabIndex = 0;
       law.setAttribute("role", "region");
       law.setAttribute("aria-label", "Text of " + sectionName(id));
+      if (r.url) law.prepend(el("p", {}, el("a", { class: "text-link", href: r.url, target: "_blank", rel: "noopener noreferrer" }, "Read on Indian Kanoon")));
       body.replaceChildren(law);
     }, () => { title.textContent = "Couldn't load this section. Check that the server is running."; });
     animate(row, RISE, { duration: 520, delay: i * 60, easing: OUT });
@@ -247,6 +257,7 @@ function drawSources(ids, cited) {
 }
 function openSource(id, reveal = false) {
   const fold = $("fold-" + id);
+  if (!fold && id.startsWith("IK_")) return;
   if (!fold) { showTab("acts"); openLibrary(id); return; }
   const open = reveal || !fold.classList.contains("open");
   const row = $("source-" + id);
@@ -261,7 +272,7 @@ function openSource(id, reveal = false) {
 }
 const VERDICTS = {
   verified: ["Every claim passed the check", "verdict"],
-  not_found: ["Not in these Acts", "verdict no"],
+  not_found: ["Not found", "verdict no"],
   withheld: ["Answer withheld", "verdict no"],
 };
 const MESSAGES = {
@@ -272,7 +283,11 @@ const verdictOf = (entry) => VERDICTS[entry.status] || VERDICTS.withheld;
 
 function drawAnswer(entry) {
   const [label, style] = verdictOf(entry);
-  const box = el("div", {}, el("p", { class: style }, label), prose(MESSAGES[entry.status] || entry.text));
+  remember(entry.sources);
+  const message = entry.status === "not_found" && entry.online
+    ? "None of the laws or rulings JudyAI found answer this. Try naming the Act, the section or the legal term." : MESSAGES[entry.status];
+  const box = el("div", {}, el("p", { class: style }, label), prose(message || entry.text),
+    entry.notice ? el("p", { class: "notice" }, entry.notice) : null);
   $("answer").replaceChildren(box);
   $("announce").textContent = label;
   const cited = new Set(entry.status === "verified" ? entry.text.match(IDS) : []);
@@ -306,9 +321,11 @@ async function ask(question) {
   openResult(question);
   setBusy(true);
   step("Searching the Acts");
+  const wide = $("online").checked && !$("online").disabled;
   let final = null;
   const handle = (event) => {
-    if (event.type === "sections") drawSources(event.ids, new Set());
+    if (event.type === "sections") { remember(event.sources); drawSources(event.ids, new Set()); }
+    else if (event.type === "online") step("Searching Indian Kanoon for laws and rulings");
     else if (event.type === "drafting") step(event.attempt === 1 ? "Writing an answer" : `Draft ${event.attempt - 1} didn't pass. Rewriting it`);
     else if (event.type === "checking") step("Checking every claim against the law");
     else final = event;
@@ -316,7 +333,7 @@ async function ask(question) {
   try {
     const res = await fetch("/api/ask", {
       method: "POST", signal: mine.signal,
-      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ qn: question }),
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ qn: question, online: wide }),
     });
     if (!res.ok) throw new Error(res.status);
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -333,7 +350,8 @@ async function ask(question) {
       return;
     }
     $("steps").replaceChildren();
-    const entry = { question, status: final.status, text: final.text, ids: final.ids, at: Date.now() };
+    const entry = { question, status: final.status, text: final.text, ids: final.ids,
+      sources: final.sources, notice: final.notice, online: wide, at: Date.now() };
     drawAnswer(entry);
     saveHistory([entry, ...loadHistory()].slice(0, 50));
     if (tab === "history") drawHistory();
@@ -343,8 +361,25 @@ async function ask(question) {
       : "Can't reach JudyAI. Check that the server is running, then ask again.");
   } finally {
     if (mine === request) { request = null; setBusy(false); }
+    if (wide) loadOnline();
   }
 }
+async function loadOnline() {
+  let s;
+  try { s = await getJSON("/api/online"); } catch { return; }
+  const rupees = (n) => "₹" + n.toFixed(2).replace(/\.00$/, "");
+  const usable = s.ready && s.left > 0;
+  $("online").disabled = !usable;
+  let saved = null;
+  try { saved = localStorage.getItem("judyai-online"); } catch { /* storage is off */ }
+  $("online").checked = usable && saved !== "off";
+  $("online-note").textContent = !s.ready ? "Add your Indian Kanoon key to .env, then reload"
+    : s.left > 0 ? `Usually ₹2 to ₹2.50, never more than ₹3. ${rupees(s.left)} left of JudyAI's ${rupees(s.limit)} limit`
+      : "Spending limit reached. Raise INDIANKANOON_LIMIT in .env to continue";
+}
+$("online").addEventListener("change", () => {
+  try { localStorage.setItem("judyai-online", $("online").checked ? "on" : "off"); } catch { /* storage is off */ }
+});
 $("composer").addEventListener("submit", (e) => {
   e.preventDefault();
   if (request) { request.abort(); return; }
@@ -517,6 +552,7 @@ function drawHistory() {
 showTab(location.hash.slice(1) || "ask", { push: false });
 fitQuestion();
 loadActs().catch(() => {});
+loadOnline();
 // The tabs and the sheet are one shape, so they rise together
 for (const part of [document.querySelector(".tabs"), $("sheet")]) {
   animate(part, [{ transform: "translateY(90px)" }, { transform: "none" }], { duration: 900, easing: OUT })

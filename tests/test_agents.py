@@ -7,7 +7,7 @@ from langchain_core.runnables import RunnableLambda
 
 import agents
 from retrieval.statutes import chunk_section, load_sections
-from verifier import ClaimCheck, Verdict, verify
+from verifier import ClaimCheck, Verdict, check_quotes, verify
 
 IDS = ["ITA2000_S066C", "CPA2019_S002"]
 GOOD = "Up to three years in prison [ITA2000_S066C]."
@@ -46,6 +46,12 @@ class AnswerTest(unittest.TestCase):
         self.assertEqual(ask(model), GOOD)
         self.assertNotIn("response_metadata", model.checked[0])
 
+    def test_checker_sees_only_the_cited_sources(self):
+        model = FakeModel([GOOD], [verdict()])
+        ask(model)
+        self.assertIn("[ITA2000_S066C] Information", model.checked[0])
+        self.assertNotIn("CPA2019_S002", model.checked[0])
+
     def test_rejected_draft_is_shown_to_the_model_then_fixed(self):
         bad = "Up to ten years in prison [ITA2000_S066C]."
         model = FakeModel([bad, GOOD], [verdict(False), verdict()])
@@ -80,6 +86,15 @@ class VerifierTest(unittest.TestCase):
     def test_bad_citations_fail_without_a_model(self):
         for answer in ("Three years.", "Three years [ITA2000_S999]."):
             self.assertFalse(verify("ctx", answer, None, IDS).ok)
+
+    def test_uncited_paragraph_fails(self):
+        answer = GOOD + "\n\nSo a court will usually send the offender to prison for this."
+        self.assertIn("no citation", verify("ctx", answer, None, IDS).problems[0])
+
+    def test_quotes_must_match_the_source(self):
+        source = "even after 2[according] maximum weightage to the\nmitigating circumstances"
+        self.assertEqual(check_quotes("“after according maximum weightage … mitigating circumstances”", source), [])
+        self.assertEqual(len(check_quotes("“after giving maximum weightage”", source)), 1)
 
     def test_fails_closed(self):
         for v in (None, Verdict(claims=[]), verdict(evidence=None), verdict(evidence="ITA2000_S001")):
