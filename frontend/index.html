@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#000000">
 <title>JudyAI</title>
-<meta name="description" content="Ask a question about Indian law and read the sections behind the answer.">
+<meta name="description" content="Ask about Indian law and your own documents, and read the text behind every answer.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M2 8a4 4 0 0 1 4-4h7a4 4 0 0 1 4 4v2h9a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4z' fill='%231447ff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/static/styles.css">
 </head>
-<body>
+<body data-tab="home">
 <a class="skip" href="#sheet">Skip to content</a>
 
 <header class="stage" id="stage">
@@ -17,49 +17,117 @@
     <p class="wordmark">JudyAI</p>
     <p class="coverage" id="coverage"></p>
   </div>
-  <h1 class="headline" id="headline"></h1>
+  <div class="hero" id="hero"><div>
+    <h1>Ask the law. <br>See the source.</h1>
+    <p>JudyAI answers questions about Indian law and your own documents. Every answer shows the text it came from.</p>
+    <button class="primary big" type="button" data-go="ask">Ask JudyAI</button>
+  </div></div>
   <div class="tabs" role="tablist" aria-label="JudyAI">
     <span class="folder" id="folder" aria-hidden="true"></span>
-    <button role="tab" id="tab-ask" aria-controls="panel-ask" aria-selected="true">Ask</button>
+    <button role="tab" id="tab-home" aria-controls="panel-home" aria-selected="true">Home</button>
+    <button role="tab" id="tab-ask" aria-controls="panel-ask" aria-selected="false" tabindex="-1">Ask</button>
     <button role="tab" id="tab-acts" aria-controls="panel-acts" aria-selected="false" tabindex="-1">Acts</button>
-    <button role="tab" id="tab-history" aria-controls="panel-history" aria-selected="false" tabindex="-1">History</button>
   </div>
 </header>
 
 <main class="sheet" id="sheet" tabindex="-1">
   <div class="panels" id="panels">
 
-    <section class="panel" role="tabpanel" id="panel-ask" aria-labelledby="tab-ask">
-      <form class="composer" id="composer">
-        <label class="sr" for="question">Your question</label>
-        <textarea id="question" rows="1" maxlength="1000" placeholder="What is the punishment for identity theft?"></textarea>
-        <button class="primary" id="submit" type="submit">Ask</button>
-      </form>
-      <p class="field-error" id="field-error" role="alert"></p>
-      <label class="online"><input type="checkbox" id="online" disabled>
-        <span><strong>Include other laws and court rulings</strong> <small id="online-note"></small></span></label>
-
-      <div id="starters" class="starters">
-        <h2>Try one of these</h2>
-        <ul>
-          <li><button type="button">Who is a consumer under the Consumer Protection Act?</button></li>
-          <li><button type="button">How long do I have to appeal an order of the Competition Commission?</button></li>
-          <li><button type="button">Is section 66A of the IT Act still in force?</button></li>
-          <li><button type="button">What are the penalties for misleading advertisements?</button></li>
-        </ul>
+    <section class="panel" role="tabpanel" id="panel-home" aria-labelledby="tab-home">
+      <div class="example">
+        <div>
+          <h2>An answer you can check</h2>
+          <p class="said">What is the punishment for identity theft?</p>
+          <p class="example-answer">Up to three years in prison, and a fine of up to one lakh rupees.
+            <button type="button" class="cite" id="example-cite">IT Act, section 66C</button></p>
+          <p class="example-hint">Select the blue label to see where the answer comes from.</p>
+        </div>
+        <div class="example-law" id="example-law">
+          <h3>Punishment for identity theft</h3>
+          <p class="where">Information Technology Act, 2000, section 66C</p>
+          <p>Whoever, fraudulently or dishonestly make use of the electronic signature, password or any other unique
+            identification feature of any other person, shall be punished with <mark>imprisonment of either description for
+            a term which may extend to three years</mark> and shall also be liable to <mark>fine which may extend to
+            rupees one lakh</mark>.</p>
+        </div>
       </div>
 
-      <div class="result" id="result" hidden>
-        <article class="answer">
-          <h2 id="asked"></h2>
-          <ol class="steps" id="steps"></ol>
+      <div class="does">
+        <h2>What you can ask about</h2>
+        <dl>
+          <div><dt>The law</dt><dd>The Competition Act, Consumer Protection Act and Information Technology Act are built in. Turn on Indian Kanoon to search other Indian laws and court rulings too.</dd></div>
+          <div><dt>Your documents</dt><dd>Add a contract, notice, court order or a photo of a page. JudyAI reads it, including scans in English, then analyses it or answers your questions about it.</dd></div>
+          <div><dt>Both together</dt><dd>Ask how a clause in your agreement compares with the law. JudyAI keeps what your document says apart from what the law says.</dd></div>
+        </dl>
+      </div>
+
+      <div class="how">
+        <h2>How an answer is made</h2>
+        <ol>
+          <li><strong>Find.</strong> JudyAI looks for the sections, rulings and pages that fit your question.</li>
+          <li><strong>Write.</strong> It drafts an answer from those sources only, with a citation for each point.</li>
+          <li><strong>Check.</strong> A second pass compares every claim and quotation with the sources. If three drafts fail, you see the sources instead of an answer.</li>
+        </ol>
+      </div>
+
+      <div class="limits">
+        <h2>Before you rely on it</h2>
+        <ul>
+          <li>JudyAI helps with research. It isn't a lawyer, and it can miss things or be wrong.</li>
+          <li>It can't tell whether a court ruling was later overruled.</li>
+          <li>Documents are read and stored on this computer. To answer, JudyAI sends your question and the relevant parts of them to Groq, an AI service.</li>
+        </ul>
+        <button class="primary big" type="button" data-go="ask">Ask JudyAI</button>
+      </div>
+    </section>
+
+    <section class="panel" role="tabpanel" id="panel-ask" aria-labelledby="tab-ask" hidden>
+      <div class="chat" id="chat">
+        <aside class="chats" id="chats" aria-label="Your chats">
+          <button class="new" id="new-chat" type="button">New chat</button>
+          <div id="chat-list"></div>
+          <p class="fine">Chats are saved in this browser only.</p>
+        </aside>
+
+        <div class="talk" id="talk">
+          <button class="show-chats" id="show-chats" type="button" aria-expanded="false" aria-controls="chats">Chats</button>
+          <div class="empty-chat" id="empty">
+            <h2>What do you want to know?</h2>
+            <p>Ask about the law, or drop a document here to ask about that.</p>
+            <ul id="starters">
+              <li><button type="button">Who is a consumer under the Consumer Protection Act?</button></li>
+              <li><button type="button">Is section 66A of the IT Act still in force?</button></li>
+              <li><button type="button">What are the penalties for misleading advertisements?</button></li>
+            </ul>
+          </div>
+          <div class="thread" id="thread"></div>
           <p class="sr" id="announce" role="status"></p>
-          <div id="answer"></div>
-        </article>
-        <aside class="evidence" id="evidence" hidden>
-          <h2>Sources searched</h2>
-          <img class="powered" id="powered" alt="Powered by Indian Kanoon" hidden>
-          <div id="evidence-list"></div>
+
+          <div class="dock">
+            <div class="suggest" id="suggest" hidden></div>
+            <form class="composer" id="composer">
+              <ul class="files" id="files" aria-label="Documents in this chat"></ul>
+              <label class="sr" for="question">Your question</label>
+              <textarea id="question" rows="1" maxlength="1000" placeholder="Ask a question"></textarea>
+              <div class="tools">
+                <button class="attach" id="attach" type="button">Add document</button>
+                <input id="file" type="file" multiple hidden accept=".pdf,.docx,.txt,.md,.png,.jpg,.jpeg">
+                <label class="online"><input type="checkbox" id="online" disabled> <span>Other laws and rulings</span></label>
+                <button class="primary" id="submit" type="submit">Ask</button>
+              </div>
+            </form>
+            <p class="field-error" id="field-error" role="alert"></p>
+            <p class="fine" id="online-note"></p>
+          </div>
+          <div class="drop" id="drop" aria-hidden="true"><p>Drop to add to this chat</p></div>
+        </div>
+
+        <aside class="source" id="source" aria-labelledby="source-title" inert>
+          <div class="source-inner">
+            <div class="source-head"><h2 id="source-title" tabindex="-1"></h2>
+              <button class="text-link" id="close-source" type="button">Close</button></div>
+            <div id="source-body"></div>
+          </div>
         </aside>
       </div>
     </section>
@@ -76,14 +144,7 @@
       </div>
     </section>
 
-    <section class="panel" role="tabpanel" id="panel-history" aria-labelledby="tab-history" hidden>
-      <div id="history"></div>
-    </section>
-
   </div>
-  <footer class="foot">
-    <p>JudyAI keeps three Acts on this computer. Other laws and court rulings come from Indian Kanoon when you include them. JudyAI can't tell whether a ruling was later overruled, so check before relying on an answer.</p>
-  </footer>
 </main>
 <script src="/static/app.js"></script>
 </body>

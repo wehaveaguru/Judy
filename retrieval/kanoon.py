@@ -14,6 +14,7 @@ from html.parser import HTMLParser
 
 import httpx
 from dotenv import dotenv_values
+from groq import RateLimitError
 from pydantic import BaseModel, Field
 from rank_bm25 import BM25Plus
 
@@ -288,6 +289,8 @@ def clean_terms(text: str) -> str:
 def search_terms(query: str, model) -> SearchTerms:
     try:
         found = model.with_structured_output(SearchTerms).invoke([("system", TERMS_SYSTEM), ("human", query)])
+    except RateLimitError:          # no answer can be written, so don't pay for a search
+        raise
     except Exception as error:      # a poor search is better than none
         log.warning("Search terms failed: %s", type(error).__name__)
         found = None

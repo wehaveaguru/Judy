@@ -6,7 +6,7 @@ from agents import TOP_SECTIONS, build_context
 from config import STATUTES
 from evaluation.demo_search import QUESTIONS, recall
 from retrieval.bm25_index import _load
-from retrieval.hybrid import hybrid_search, named_sections
+from retrieval.hybrid import hybrid_search, named_clauses, named_sections
 from retrieval.statutes import build_chunks, load_sections
 from retrieval.vector_store import _collection
 
@@ -22,6 +22,12 @@ class SearchTest(unittest.TestCase):
         self.assertEqual(named_sections("Sections 43 and 66C of the IT Act"),
                          ["ITA2000_S043", "ITA2000_S066C"])
         self.assertEqual(named_sections("What does section 43 say?"), [])
+
+    def test_a_named_clause_is_always_included(self):
+        q = "How long is the lease, and what does section 2(7) of the Consumer Protection Act say?"
+        self.assertEqual(len(named_clauses(q)), 1)
+        self.assertIn("“consumer” means", build_context(q, hybrid_search(q, STATUTES, k=2)))
+        self.assertEqual(named_clauses("What does section 2(7) say?"), [])
 
     def test_definition_questions_reach_the_definition(self):
         for q, phrase in (
