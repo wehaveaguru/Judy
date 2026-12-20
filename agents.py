@@ -115,4 +115,4 @@ def get_ans(query: str) -> str:
 if __name__ == "__main__":
     logging.basicConfig(level=logging.WARNING, format="%(message)s")
     log.setLevel(logging.INFO)
-    print(answer_question(" ".join(sys.argv[1:]) or "What is the punishment for identity theft?"))
+    print(answer_question(" ".join(sys.argv[1:]) or "Who is a consumer under the Consumer Protection Act?"))
